@@ -148,7 +148,7 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | **24 V supply, 60 W (2.5 A)** (confirmed) | Steppers. See §7.8 |
 | **"12 V" source: USB-C PD trigger board** (12 / 9 / 5 V selectable only) fed by an **Apple ~96 W USB-C power adapter** (Peter thinks) | **Caution:** 12 V is an optional, rarely supported USB-PD level. The 96 W adapter is listed (by third-party sellers) as offering **5 V / 9 V / 15 V 3 A / 20 V**, with **no 12 V**. With 12 V selected, the board will likely fall back to **9 V**. This board can't request 15 V. See §7.8 for options |
 | **Micro switches ×2** | Homing switches for pan and tilt |
-| **HW-133A buck converter** (on hand) | Step-down DC-DC module. Ratings unknown [TBC: input voltage range, max output current, chip marking]. Candidate for the **5 V logic rail** (from 24 V) or the **~12 V flywheel rail** (from 24 V or USB-C 15/20 V). If it turns out to be a small ~2–3 A module, use it for the ESP32 + sensors only and give the servos their own 5 V supply |
+| **HW-133A-F buck converter** (on hand) | MP1584EN-based step-down module: **4.5–28 V in, 0.8–20 V out (trimmer), 3 A peak / ~2 A continuous** without extra cooling, ~1 MHz, small (22 × 17 mm). **Role: 24 V → 5 V logic rail** for the ESP32, FC-51, slot sensors, PAT9125 and a small LED ring. **Not for the servos** (a standard servo can pull 1–2 A+ when it stalls or starts, causing brownouts) and **not for the flywheels** (start-up surge of two motors may exceed 2 A). 24 V is within its 28 V limit but with little margin: add a 100 µF+ capacitor on its input and set the output to 5.0 V with a multimeter **before** connecting anything |
 | **PAT9125EL optical tracking sensor** (from a Prusa filament sensor) | Laser optical-flow sensor (like a mouse sensor), I²C. Max tracking ~30 in/s (~0.76 m/s), so **too slow for flywheel or ball-flight speed** (6–8 m/s). Possible uses: (1) **missed-step check on pan/tilt**, reading the turntable rim or tilt sector directly (pan rim speed ~0.4 m/s at 180°/s), so the ESP32 can tell if a stepper slipped; (2) ball present/moving in the feed chute (jam detection), as Prusa uses it to detect filament presence and motion. Optional, not in the baseline design |
 | Kinect power supply | Kinect's own 12 V adapter (confirmed). Motor power is separate (see §7.8) |
 | DC motors: **HP CB760-60030** | Ø24 × 30.8 mm brushed DC (Mabuchi-made paper-feed motor from HP DeskJet printers). Listed as **12 V nominal, 2 mm shaft**, with a knurled pinion on the shaft. **Very likely no built-in encoder** (DeskJets put the encoder on the paper roller). **Flywheel candidate**, see §7.5a. **Quantity: 2** (exactly enough, no spare). Used ones are cheap on eBay, so a spare is worth getting before the bench test. [TBC: no-load RPM and current at 12 V] |
@@ -194,6 +194,7 @@ Notes:
 - **4 × slotted optical / IR break-beam sensors**: 2 for flywheel speed, 2 for the muzzle chronograph (cheap, sold in packs)
 - Spare CB760-60030 motor
 - E-stop button, arm switch (toggle/key switch)
+- Servo power: 5–6 V buck or UBEC rated ≥3–5 A (the HW-133A-F handles the logic rail only)
 - LED ring / NeoPixels (eye + status)
 - Speaker setup (decide later)
 - Optional: metal GT2 20T pulley for the pan motor (printed is fine to start)
@@ -396,7 +397,8 @@ Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing 
 |---|---|---|---|
 | **24 V** | 24 V supply | TMC2209s → pan & tilt NEMA17s | Higher voltage gives better torque at speed, so the pan moves faster. TMC2209 is rated up to ~29 V, fine at 24 V |
 | **Flywheel rail (~12 V)** | USB-C PD trigger board + Apple adapter (Peter's proposal). See the open issue below | L298N → flywheel motors | Motors are rated 12 V, so the motor's average voltage must not exceed 12 V. Do **not** run the flywheels straight from 24 V |
-| **5 V** | Buck converter (~3 A) from the 24 V supply (plenty of headroom) | ESP32, servos, FC-51, slot sensors, LED ring | Servos get their own 5 V feed with a big capacitor, so their current spikes don't reset the ESP32. Don't power these from the L298N's on-board 5 V regulator |
+| **5 V logic** | **HW-133A-F** (on hand) from the 24 V supply | ESP32, FC-51, slot sensors, PAT9125, small LED ring | ~2 A continuous is plenty for logic. Don't power these from the L298N's on-board 5 V regulator |
+| **5–6 V servo** | Separate higher-current buck or UBEC (≥3–5 A) from 24 V [to buy] | Pusher servo (standard), escapement servo (9 g) | Kept apart from the logic rail so servo current spikes can't reset the ESP32. Big capacitor (≥470 µF) at the servos. Grounds joined |
 | Pi 5 | Official 27 W USB-C supply | Pi 5 (+ C930 over USB) | Kept separate so motor noise can't crash the Pi |
 | Kinect | Its own 12 V adapter (confirmed) | Kinect | — |
 
