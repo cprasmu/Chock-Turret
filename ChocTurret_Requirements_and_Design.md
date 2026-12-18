@@ -146,7 +146,7 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | **TMC2209 stepper drivers** (on hand) | Pan and tilt NEMA17s. Quiet StealthChop mode. UART link to the ESP32 for current setting and stall detection |
 | **IR proximity sensor ×1: FC-51** (confirmed) | Reflective IR obstacle sensor, digital output, range set by a trimmer pot. **Ball-present sensor at the feeder cradle**, mounted a few mm from the ball. Dark brown chocolate reflects IR less than white surfaces, so test detection on a real Malteser [TBC]. Shield it from daylight. Too slow and imprecise for speed sensing or the chronograph (slotted optical sensors are used there) |
 | **24 V supply, 60 W (2.5 A)** (confirmed) | Steppers. See §7.8 |
-| **"12 V" source: USB-C PD trigger board** (12 / 9 / 5 V selectable only) fed by an **Apple ~96 W USB-C power adapter** (Peter thinks) | **Caution:** 12 V is an optional, rarely supported USB-PD level. The 96 W adapter is listed (by third-party sellers) as offering **5 V / 9 V / 15 V 3 A / 20 V**, with **no 12 V**. With 12 V selected, the board will likely fall back to **9 V**. This board can't request 15 V. See §7.8 for options |
+| **Flywheel supply: USB-C PD trigger board** (fixed-voltage output, selectable **5 / 9 / 12 / 15 / 20 V**; corrected, it does offer 15 and 20 V) fed by an **Apple ~96 W USB-C power adapter** (Peter thinks) | The adapter is listed (by third-party sellers) as offering 5 V / 9 V / **15 V 3 A** / 20 V, with **no 12 V** (12 V is an optional, rarely supported PD level), so a 12 V setting would likely fall back to 9 V. **Set the board to 15 V** (option A in §7.8). Parts on hand, nothing to buy |
 | **Micro switches ×2** | Homing switches for pan and tilt |
 | **HW-133A-F buck converter** (on hand) | MP1584EN-based step-down module: **4.5–28 V in, 0.8–20 V out (trimmer), 3 A peak / ~2 A continuous** without extra cooling, ~1 MHz, small (22 × 17 mm). **Role: 24 V → 5 V logic rail** for the ESP32, FC-51, slot sensors, PAT9125 and a small LED ring. **Not for the servos** (a standard servo can pull 1–2 A+ when it stalls or starts, causing brownouts) and **not for the flywheels** (start-up surge of two motors may exceed 2 A). 24 V is within its 28 V limit but with little margin: add a 100 µF+ capacitor on its input and set the output to 5.0 V with a multimeter **before** connecting anything |
 | **PAT9125EL optical tracking sensor** (from a Prusa filament sensor) | Laser optical-flow sensor (like a mouse sensor), I²C. Max tracking ~30 in/s (~0.76 m/s), so **too slow for flywheel or ball-flight speed** (6–8 m/s). Possible uses: (1) **missed-step check on pan/tilt**, reading the turntable rim or tilt sector directly (pan rim speed ~0.4 m/s at 180°/s), so the ESP32 can tell if a stepper slipped; (2) ball present/moving in the feed chute (jam detection), as Prusa uses it to detect filament presence and motion. Optional, not in the baseline design |
@@ -396,7 +396,7 @@ Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing 
 | Rail | Source | Feeds | Notes |
 |---|---|---|---|
 | **24 V** | 24 V supply | TMC2209s → pan & tilt NEMA17s | Higher voltage gives better torque at speed, so the pan moves faster. TMC2209 is rated up to ~29 V, fine at 24 V |
-| **Flywheel rail (~12 V)** | USB-C PD trigger board + Apple adapter (Peter's proposal). See the open issue below | L298N → flywheel motors | Motors are rated 12 V, so the motor's average voltage must not exceed 12 V. Do **not** run the flywheels straight from 24 V |
+| **Flywheel rail (15 V in → ~12 V average at motor)** | USB-C PD trigger board **set to 15 V** + Apple 96 W adapter (15 V / 3 A = 45 W) | L298N → flywheel motors | Motors are rated 12 V. The L298N drops ~2 V (~13 V at the motor at full PWM) and the firmware caps PWM so the average never exceeds 12 V. Do **not** run the flywheels straight from 24 V |
 | **5 V logic** | **HW-133A-F** (on hand) from the 24 V supply | ESP32, FC-51, slot sensors, PAT9125, small LED ring | ~2 A continuous is plenty for logic. Don't power these from the L298N's on-board 5 V regulator |
 | **5–6 V servo** | Separate higher-current buck or UBEC (≥3–5 A) from 24 V [to buy] | Pusher servo (standard), escapement servo (9 g) | Kept apart from the logic rail so servo current spikes can't reset the ESP32. Big capacitor (≥470 µF) at the servos. Grounds joined |
 | Pi 5 | Official 27 W USB-C supply | Pi 5 (+ C930 over USB) | Kept separate so motor noise can't crash the Pi |
@@ -409,13 +409,13 @@ Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing 
 
 | Option | How | Notes |
 |---|---|---|
-| **A. PD board at 15 V → L298N** | L298N loses ~2 V, so the motor sees ~13 V at full PWM. Firmware caps PWM so the motor's average voltage never exceeds 12 V | The 96 W adapter offers 15 V at 3 A (45 W, plenty). **But Peter's board only does 5/9/12 V**, so this needs a 15 V-capable trigger board (a few pounds). **Front-runner** |
+| **A. PD board at 15 V → L298N** | L298N loses ~2 V, so the motor sees ~13 V at full PWM. Firmware caps PWM so the motor's average voltage never exceeds 12 V | The 96 W adapter offers 15 V at 3 A (45 W, plenty). **Peter's board supports 15 V**, so all parts are on hand. **Chosen (proposed)** |
 | B. PD board at 15 or 20 V → buck converter to 12 V | Clean 12 V rail | Needs a 3–5 A buck module (cheap) |
 | C. 24 V supply → buck converter to 12 V | One mains supply for all motors | 60 W budget gets tight: steppers ~15–25 W + flywheel surges ~15–25 W + 5 V logic ~5–10 W |
 | D. Test the actual adapter first | Set the board to 12 V and measure the output with a multimeter | Some adapters do offer 12 V. Takes 2 minutes |
 
 - Current needed on this rail: ~2–3 A at 12 V-equivalent (flywheel start-up surge). The 96 W adapter's 15 V / 3 A level is enough
-- If option D (multimeter test) shows only 9 V, go with **A** (buy a 15 V-capable trigger board) or **C** (24 V supply → buck to 12 V, no new supply needed)
+- Plan: set the trigger board to **15 V** (option A) and check the output with a multimeter before connecting the L298N. Fallback: **C** (24 V supply → buck to 12 V)
 
 - The **arm switch** is read by the ESP32. No shot without it, whether from a wave or from manual mode
 
@@ -499,7 +499,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 14. ~~C930 mounting?~~ **In line above/below the Kinect RGB lens to reduce parallax** (answered)
 17. **Speaker**: I²S amp + speaker vs USB speaker. *Decide later* (agreed)
 19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. **Peter undecided.** This doesn't block the next steps: Phase 2 (vision on the Pi) doesn't depend on it, and it can be decided before the Phase 1 test rig is wired
-21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). 12 V = **USB-C PD trigger board + Apple adapter** (answered). Adapter: **~96 W Apple** (Peter thinks). Still open: multimeter test of the trigger board set to 12 V (expect ~9 V), then choose option A or C in §7.8
+21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). Flywheel supply = **USB-C PD trigger board (5/9/12/15/20 V) + Apple ~96 W adapter**: use **15 V** (option A). Still to do: confirm 15 V with a multimeter
 22. ~~IR sensor model?~~ **FC-51** (answered)
 23. ~~CAD tool?~~ **Fusion 360 primary, SolidCraft fallback** (answered)
 24. ~~Fixed 60° barrel?~~ **No, keep tilt** (answered). **Concept v2 (§7.6a)**: approve the hollow-pivot feed and the spiral hopper as drawn?
@@ -547,6 +547,7 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | D-026 | 18 Dec 2026 | Proposed: concept v2 (§7.6a). Hopper upright on the pan stage, fed into the breech through a **hollow tilt pivot**; tilt by NEMA17 + belt sector, 35–75° | Keeps tilt without tipping the hopper. *Pending approval* |
 | D-027 | 18 Dec 2026 | Proposed: firing section v1 (§7.6b). Side-by-side flywheels close to the breech; swinging-arm pusher on a standard servo through a slot in the barrel floor | Arm would hit a lower wheel in the top/bottom layout; short push; better tilt balance. *Pending review* |
 | D-024 | 18 Dec 2026 | **Agreed:** Fusion 360 is the primary CAD tool; SolidCraft is the fallback and for gears if useful | Peter's choice |
+| D-028 | 18 Dec 2026 | Flywheel supply: Peter's USB-C PD trigger board supports **15 V**, so set it to 15 V → L298N, with a firmware PWM cap (≤12 V average at the motor). No new trigger board needed | Supersedes the earlier note that this board was 5/9/12 V only. *Pending multimeter check* |
 | D-023 | 18 Dec 2026 | Flywheel rail from a USB-C PD trigger board + Apple adapter (Peter). Proposed: request 15 V and rely on the L298N drop + a firmware PWM cap, unless a multimeter test shows real 12 V. 5 V logic moved to a buck from 24 V | Apple adapters generally lack the 12 V PD level. *Pending adapter test* |
 | D-015 | 18 Dec 2026 | Proposed: HP CB760-60030 motors as flywheel drives, wheels on 8 mm axles in 608 bearings (belt/gear drive), own speed sensors. Bench-test first | Motors on hand; modest RPM needed. *Pending approval + bench test* |
 | D-016 | 18 Dec 2026 | **Agreed:** printer is a Creality K2 Plus (350 mm³), so shell halves print in one piece | Peter's answer |
