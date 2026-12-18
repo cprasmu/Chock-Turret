@@ -1,0 +1,39 @@
+# macOS
+.DS_Store
+._*
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend / Node
+node_modules/
+dist/
+build/
+
+# PlatformIO / Arduino (ESP32 firmware)
+.pio/
+.vscode/.browse*
+*.bin
+*.elf
+
+# Editors
+.idea/
+*.swp
+
+# Runtime data: recordings, logs, local databases
+logs/
+recordings/
+*.log
+*.sqlite
+*.db
+
+# 3D printing: sliced output (keep source CAD/STL/3MF in repo)
+*.gcode
