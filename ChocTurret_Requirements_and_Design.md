@@ -342,7 +342,7 @@ A separate Fusion design containing only the firing section (no tilt, no hopper)
 |---|---|---|
 | ![](docs/firing_section_1_load.png) | ![](docs/firing_section_2_push.png) | ![](docs/firing_section_3_launch.png) |
 
-**How it works:** the Malteser enters the breech from the side through the input tube and rolls back against the breech's rear wall (barrel uphill). A **standard RC servo** below the barrel swings a printed **arm (46.5 mm reach)** up through a 7 mm slot in the barrel floor (and a notch in the rear wall), sweeping the ball ~40 mm up the bore. Both tyres start to grip it when its centre is ~40 mm from rest. At ~49 mm it is squeezed ~1 mm per side, and the wheels fire it out through the muzzle barrel and the two chronograph gates. The arm swings back below the floor so the next ball can drop in. Servo travel used: ~55° of useful push (≈ +30° → −25°), full swing 50° back to 40° forward.
+**How it works:** the Malteser enters the breech from the side through the input tube and rolls back against the breech's rear wall (barrel uphill). A **standard RC servo** below the barrel swings a printed **arm (46.5 mm reach)** up through a 7 mm slot in the barrel floor (and a notch in the rear wall), sweeping the ball ~40 mm up the bore. Both tyres start to grip it when its centre is ~40 mm from rest. At the nip (48 mm) it is squeezed ~1 mm per side in the tyre grooves, it's released by ~60 mm, and the wheels fire it out through the muzzle barrel and the two chronograph gates. The arm swings back below the floor so the next ball can drop in. Servo travel used: ~55° of useful push (≈ +30° → −25°), full swing 50° back to 40° forward.
 
 **Changes vs concept v2:**
 - **Flywheels moved to either side of the barrel** (axes vertical, motors standing up on top), not above/below. With top/bottom wheels, the pusher arm would hit the lower wheel. Side wheels leave the space under the barrel free for the arm
@@ -355,8 +355,8 @@ A separate Fusion design containing only the firing section (no tilt, no hopper)
 |---|---|
 | Malteser | Ø20 mm (TBC: measure 20) |
 | Bore | Ø23 mm |
-| Flywheels | Ø50 mm (PETG hub Ø40 + TPU tyre with a 1.5 mm ball groove), 12 mm wide, centres ±34 mm from the bore axis, 48 mm from ball rest |
-| Wheel gap at nip | 18 mm (ball − 2 mm) |
+| Flywheels | Ø50 mm (PETG hub Ø40 + TPU tyre with a 1.5 mm deep, R10 ball groove all round), 12 mm wide, centres ±32.5 mm from the bore axis, 48 mm from ball rest |
+| Wheel gap at nip | 18 mm between groove bottoms (ball − 2 mm, so ~1 mm squeeze per side) |
 | Axles | 8 mm brass, each in two 608s (seats Ø22.1 mm in top/bottom plates) |
 | Motors | CB760 Ø24 × 30.8 mm on top, in split clamp towers, joined to the axle by a 2→8 mm coupler (1:1) |
 | Frame | Two 9 mm plates 135 × 120 mm, four Ø10 spacer pillars, M3 cap screws |
@@ -364,7 +364,9 @@ A separate Fusion design containing only the firing section (no tilt, no hopper)
 | Arm | 46.5 mm reach, 4 mm thick, Ø8 tip pad |
 | Sensors | FC-51 looking into the breech through a Ø5 hole; two slot-sensor chronograph gates 25 mm apart on the muzzle barrel |
 
-**Checked in CAD:** arm swept 55° back → 45° forward in 5° steps with no collision with the frame, flywheels or servo. Ball path up the bore is clear until the intended tyre grip.
+**Checked in CAD:** arm swept 55° back → 45° forward in 5° steps with no collision with the frame, flywheels or servo. Ball path up the bore is clear until the tyres grip it (~40 mm), grip is even on both sides, and the ball is free again by ~60 mm, well before the muzzle block (76 mm).
+
+*Fix log: v1 initially had the tyre groove modelled in the wrong place (it bit chunks out of the tyre sides). Once corrected, the groove meant the wheels at ±34 mm wouldn't touch the ball, so the wheel centres moved to ±32.5 mm. Rule for later: wheel centre offset = ball radius + groove-bottom radius − squeeze.*
 
 **Needed to turn this into printable parts:** Malteser measurements; CB760 shaft length and mounting face; the exact servo model and horn; whether TPU is available (fallback: O-ring tyres).
 
