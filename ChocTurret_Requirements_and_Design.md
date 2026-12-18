@@ -308,6 +308,25 @@ If they fall short: fall back to 370/380-size hobby motors or small brushless ou
 - **Sensors**: break-beam at the cradle (ball present / hopper empty), the chronograph confirms the ball actually left.
 - Open point: does the hopper ride on the tilt axis (simpler feed path, more moving mass) or stay on the pan base with the feed passing through the tilt pivot?
 
+### 7.6a Concept v1: hopper + firing mechanism (pending review)
+
+![Hopper and firing mechanism concept v1](docs/hopper_launcher_concept_v1.svg)
+
+Schematic only, not to scale. Shot sequence:
+1. Maltesers wait single-file in a **spiral tube** (~1.8 turns, ~40 mm radius, ~12° slope, ~110 mm Ø × ~120 mm tall, ~23 mm bore [TBC from measurements])
+2. **Escapement wheel** (9 g servo, one pocket) turns half a turn and drops exactly one ball down a short chute into the **breech**
+3. **FC-51** confirms a ball is in the breech. If not, it's a jam or the hopper is empty
+4. Flywheels at speed → **pusher servo** pushes the ball into the nip
+5. **Twin flywheels** (Ø50 mm, grooved tyres, gap ≈ ball − 2 mm, slotted mounts for adjustment), one either side of the barrel, same speed (no spin). 8 mm brass axles in 608s. Each CB760 motor behind its wheel via 1:1 coupler (belt if the bench test says so)
+6. **Chronograph** (2 IR gates) measures every shot's exit speed
+
+**Proposed change: fixed 60° barrel, no tilt axis.** A tilting launcher would tilt the spiral hopper too, and at steep angles balls would roll backwards. With a fixed 60° lob, range and height are set by **flywheel speed alone**. It reaches the whole envelope (1.5–4 m, +0.5–0.9 m) at ~5–8 m/s before drag.
+- Pros: one fewer motor and axis, simple hopper, every shot still arrives descending
+- Cons: arc shape can't be chosen; longest shots need ~8 m/s plus drag, so the SR-2 cap would rise to ~9 m/s [TBC]; flight time varies with range
+- Alternative if rejected: keep tilt, mount the hopper on the pan stage and feed balls into the barrel near the tilt pivot (fiddlier feed path)
+
+If approved, §5.3 SR-1 (minimum elevation) becomes "barrel fixed at ~60°", the tilt stepper is dropped from §7.7, and the hopper/launcher are all on the pan stage.
+
 ### 7.7 Pan / tilt mechanism
 
 Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing accuracy is not the hard part.
@@ -436,6 +455,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). 12 V = **USB-C PD trigger board + Apple adapter** (answered). Adapter: **~96 W Apple** (Peter thinks). Still open: multimeter test of the trigger board set to 12 V (expect ~9 V), then choose option A or C in §7.8
 22. ~~IR sensor model?~~ **FC-51** (answered)
 23. ~~CAD tool?~~ **Fusion 360 primary, SolidCraft fallback** (answered)
+24. **Concept v1 (§7.6a)**: approve the **fixed 60° barrel (no tilt axis)** and the spiral hopper as drawn?
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
 
@@ -475,6 +495,7 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | D-020 | 18 Dec 2026 | Proposed: printed turntable using 608 bearings instead of a lazy-susan bearing | No lazy susan on hand; uses existing parts. *Pending approval* |
 | D-021 | 18 Dec 2026 | Proposed power plan: 24 V steppers, 12 V flywheels, 5 V buck for logic/servos, Pi and Kinect on their own supplies, e-stop on motor rails | Both supplies on hand. *Pending approval + supply ratings* |
 | D-022 | 18 Dec 2026 | FC-51 used as ball-present sensor in the feeder cradle | Peter's sensor. Needs a detection test on real Maltesers |
+| D-025 | 18 Dec 2026 | Proposed: concept v1 hopper + launcher (§7.6a), including a **fixed 60° barrel with no tilt axis** | Tilting would tip the spiral hopper; fixed lob still covers the envelope by speed alone. *Pending approval* |
 | D-024 | 18 Dec 2026 | **Agreed:** Fusion 360 is the primary CAD tool; SolidCraft is the fallback and for gears if useful | Peter's choice |
 | D-023 | 18 Dec 2026 | Flywheel rail from a USB-C PD trigger board + Apple adapter (Peter). Proposed: request 15 V and rely on the L298N drop + a firmware PWM cap, unless a multimeter test shows real 12 V. 5 V logic moved to a buck from 24 V | Apple adapters generally lack the 12 V PD level. *Pending adapter test* |
 | D-015 | 18 Dec 2026 | Proposed: HP CB760-60030 motors as flywheel drives, wheels on 8 mm axles in 608 bearings (belt/gear drive), own speed sensors. Bench-test first | Motors on hand; modest RPM needed. *Pending approval + bench test* |
