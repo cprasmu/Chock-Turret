@@ -160,7 +160,7 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | **Autodesk Fusion 360** (available, and I can drive it directly in this setup) | Fully parametric, so key sizes can be **user parameters** that update the whole model: Malteser diameter, bore clearance, M3 counterbore/nut trap, 608 seat, belt spacing. Exports STEP / STL / 3MF |
 | **SolidCraft** (available, and I can drive it directly in this setup) | Has built-in **gear generators** (spur, helical, bevel, worm, rack, planetary, cycloidal), useful for any geared drive (e.g. motor pinion → flywheel gear, feeder indexer) |
 
-Proposal [A]: pick **one primary CAD tool** for the main assembly so there's a single source of truth, and use the other only for standalone parts if it does them better (e.g. gears). Repo layout: `cad/` for native files + STEP exports, `print/` for STL/3MF ready to slice. No CAD work starts until the design is approved.
+**Decision: Fusion 360 is the primary CAD tool** (Peter), and the main assembly lives there. **SolidCraft is the fallback** if we hit problems in Fusion, and can also be used for standalone parts it does better (e.g. gears). Repo layout: `cad/` for native files + STEP exports, `print/` for STL/3MF ready to slice. No CAD work starts until the design is approved.
 
 ### 6.2 Mechanical
 
@@ -435,7 +435,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. **Peter undecided.** This doesn't block the next steps: Phase 2 (vision on the Pi) doesn't depend on it, and it can be decided before the Phase 1 test rig is wired
 21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). 12 V = **USB-C PD trigger board + Apple adapter** (answered). Adapter: **~96 W Apple** (Peter thinks). Still open: multimeter test of the trigger board set to 12 V (expect ~9 V), then choose option A or C in §7.8
 22. ~~IR sensor model?~~ **FC-51** (answered)
-23. **CAD**: Fusion 360 or SolidCraft as the primary tool? Which are you more comfortable editing yourself?
+23. ~~CAD tool?~~ **Fusion 360 primary, SolidCraft fallback** (answered)
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
 
@@ -475,6 +475,7 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | D-020 | 18 Dec 2026 | Proposed: printed turntable using 608 bearings instead of a lazy-susan bearing | No lazy susan on hand; uses existing parts. *Pending approval* |
 | D-021 | 18 Dec 2026 | Proposed power plan: 24 V steppers, 12 V flywheels, 5 V buck for logic/servos, Pi and Kinect on their own supplies, e-stop on motor rails | Both supplies on hand. *Pending approval + supply ratings* |
 | D-022 | 18 Dec 2026 | FC-51 used as ball-present sensor in the feeder cradle | Peter's sensor. Needs a detection test on real Maltesers |
+| D-024 | 18 Dec 2026 | **Agreed:** Fusion 360 is the primary CAD tool; SolidCraft is the fallback and for gears if useful | Peter's choice |
 | D-023 | 18 Dec 2026 | Flywheel rail from a USB-C PD trigger board + Apple adapter (Peter). Proposed: request 15 V and rely on the L298N drop + a firmware PWM cap, unless a multimeter test shows real 12 V. 5 V logic moved to a buck from 24 V | Apple adapters generally lack the 12 V PD level. *Pending adapter test* |
 | D-015 | 18 Dec 2026 | Proposed: HP CB760-60030 motors as flywheel drives, wheels on 8 mm axles in 608 bearings (belt/gear drive), own speed sensors. Bench-test first | Motors on hand; modest RPM needed. *Pending approval + bench test* |
 | D-016 | 18 Dec 2026 | **Agreed:** printer is a Creality K2 Plus (350 mm³), so shell halves print in one piece | Peter's answer |
