@@ -33,7 +33,7 @@ The master list of parts available for the project. The design doc (`ChocTurret_
 |---|---|---|---|---|---|
 | NEMA17 stepper | ? | | on hand | Pan + tilt (need 2) | |
 | HP CB760-60030 DC motor | 2 | Ø24 × 30.8 mm, 12 V nominal, 2 mm shaft, knurled pinion, Mabuchi-made | on hand | Flywheel drive (one each) | No spare. Shaft/pinion/mounting details still to measure |
-| HP CB605-60043 DC motor | ? | HP ADF / scanner drive motor (LaserJet Enterprise M830 / M855 / M880). Voltage, size, shaft, encoder: ? | on hand | Candidate alternative or spare for flywheel drive, depending on specs | Check the label for voltage. Note diameter, length, shaft size and whether it has an encoder (extra wires / disc) |
+| HP CB605-60043 DC motor | 1 | HP ADF / scanner drive motor (LaserJet Enterprise M830 / M855 / M880). Smaller than the CB760s. **Worm on the output shaft**; **built-in encoder** (slotted disc + optical sensor) on the other end. Voltage: ? | optional | **Not a flywheel motor** (the worm is a big speed reduction). Good for slow, precise, position-controlled jobs: e.g. driving the **feed escapement** through a printed worm wheel (one ball per indexed turn, counted by the encoder), or a self-locking drive | To use it: measure worm outside Ø, thread pitch and number of starts (SolidCraft can then generate a matching worm wheel). Note the encoder's wire count / pinout and the motor voltage |
 | Other DC motors + controllers | ? | | on hand | — | Details TBC |
 | Standard RC servo | ? | ~40 × 20 × 37 mm body | on hand | Pusher arm | Model TBC |
 | 9 g micro servo | 1 | | on hand | Feed escapement | |
