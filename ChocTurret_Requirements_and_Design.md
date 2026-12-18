@@ -144,7 +144,8 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | NEMA17 steppers | Pan and tilt axes |
 | Standard RC servos + **one 9 g micro servo** | 9 g servo: feeder escapement or pusher. Standard servo: the other feeder action if needed. Side panels (later) need two more small servos |
 | **TMC2209 stepper drivers** (on hand) | Pan and tilt NEMA17s. Quiet StealthChop mode. UART link to the ESP32 for current setting and stall detection |
-| **IR proximity sensor ×1** [TBC type, e.g. TCRT5000 / FC-51] | Ball-present sensor at the feeder cradle |
+| **IR proximity sensor ×1: FC-51** (confirmed) | Reflective IR obstacle sensor, digital output, range set by a trimmer pot. **Ball-present sensor at the feeder cradle**, mounted a few mm from the ball. Dark brown chocolate reflects IR less than white surfaces, so test detection on a real Malteser [TBC]. Shield it from daylight. Too slow and imprecise for speed sensing or the chronograph (slotted optical sensors are used there) |
+| **12 V and 24 V supplies** (confirmed, [TBC current ratings]) | See §7.8 for the power plan |
 | **Micro switches ×2** | Homing switches for pan and tilt |
 | Kinect power supply | Kinect's own 12 V adapter (confirmed). Motor power is separate (see §7.8) |
 | DC motors: **HP CB760-60030** | Ø24 × 30.8 mm brushed DC (Mabuchi-made paper-feed motor from HP DeskJet printers). Listed as **12 V nominal, 2 mm shaft**, with a knurled pinion on the shaft. **Very likely no built-in encoder** (DeskJets put the encoder on the paper roller). **Flywheel candidate**, see §7.5a. **Quantity: 2** (exactly enough, no spare). Used ones are cheap on eBay, so a spare is worth getting before the bench test. [TBC: no-load RPM and current at 12 V] |
@@ -178,7 +179,6 @@ Notes:
 **Already on hand (no need to buy):** TMC2209 drivers, GT2 belts (pulleys 3D-printed), 2 micro switches, 1 IR proximity sensor, 1 × 9 g servo, L298N boards, Kinect PSU.
 
 **Probably need to buy [TBC]:**
-- Motor power supply: 12 V (or 24 V for faster steppers), ~5 A [TBC: anything on hand?]
 - **4 × slotted optical / IR break-beam sensors**: 2 for flywheel speed, 2 for the muzzle chronograph (cheap, sold in packs)
 - Spare CB760-60030 motor
 - E-stop button, arm switch (toggle/key switch)
@@ -316,9 +316,21 @@ Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing 
 
 ### 7.8 Electronics & power
 
-- 12 V PSU (sized ~60–100 W [TBC]) for Kinect, steppers and flywheels; official 27 W USB-C supply for the Pi 5; ESP32 from USB/5 V
-- E-stop cuts the 12 V motor rail. Arm switch read by the ESP32
-- Kinect V1 needs its 12 V adapter (or a cable spliced onto the 12 V rail)
+**Power plan (proposed, using the supplies on hand):**
+
+| Rail | Source | Feeds | Notes |
+|---|---|---|---|
+| **24 V** | 24 V supply | TMC2209s → pan & tilt NEMA17s | Higher voltage gives better torque at speed, so the pan moves faster. TMC2209 is rated up to ~29 V, fine at 24 V |
+| **12 V** | 12 V supply | L298N → flywheel motors | Matches the CB760-60030's 12 V rating. Do **not** run the flywheels from 24 V |
+| **5 V** | Buck converter from 12 V (~3 A) | ESP32, servos, FC-51, slot sensors, LED ring | Servos get their own 5 V feed with a big capacitor, so their current spikes don't reset the ESP32. Don't power these from the L298N's on-board 5 V regulator |
+| Pi 5 | Official 27 W USB-C supply | Pi 5 (+ C930 over USB) | Kept separate so motor noise can't crash the Pi |
+| Kinect | Its own 12 V adapter (confirmed) | Kinect | — |
+
+- All grounds joined at one point (ESP32, drivers, buck converter)
+- The **e-stop cuts the 12 V and 24 V motor rails**. The Pi and ESP32 stay up, so they can report the fault
+- Required current [TBC: Peter's supply ratings]: 24 V ~2 A (two NEMA17s), 12 V ~2–3 A (flywheel start-up surge + 5 V buck)
+
+- The **arm switch** is read by the ESP32. No shot without it, whether from a wave or from manual mode
 
 ### 7.9 Software: Python backend
 
@@ -400,8 +412,8 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 14. ~~C930 mounting?~~ **In line above/below the Kinect RGB lens to reduce parallax** (answered)
 17. **Speaker**: I²S amp + speaker vs USB speaker. *Decide later* (agreed)
 19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. Awaiting decision
-21. **Motor power supply**: anything on hand (12 V or 24 V, how many amps)? The Kinect has its own adapter (answered)
-22. **IR proximity sensor**: which model (e.g. TCRT5000, FC-51, Sharp GP2Y)?
+21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). Still open: **current rating (amps)** of each?
+22. ~~IR sensor model?~~ **FC-51** (answered)
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
 
@@ -439,6 +451,8 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | D-018 | 18 Dec 2026 | Filament: almost any colour of PLA/PETG on hand. TPU unconfirmed. Speaker: decide later | Peter's answers |
 | D-019 | 18 Dec 2026 | On hand: TMC2209s, GT2 belts (printed pulleys), 2 micro switches (homing), 1 IR proximity sensor, 1 × 9 g servo, Kinect PSU. Pi 3B not used (too slow) | Peter's inventory |
 | D-020 | 18 Dec 2026 | Proposed: printed turntable using 608 bearings instead of a lazy-susan bearing | No lazy susan on hand; uses existing parts. *Pending approval* |
+| D-021 | 18 Dec 2026 | Proposed power plan: 24 V steppers, 12 V flywheels, 5 V buck for logic/servos, Pi and Kinect on their own supplies, e-stop on motor rails | Both supplies on hand. *Pending approval + supply ratings* |
+| D-022 | 18 Dec 2026 | FC-51 used as ball-present sensor in the feeder cradle | Peter's sensor. Needs a detection test on real Maltesers |
 | D-015 | 18 Dec 2026 | Proposed: HP CB760-60030 motors as flywheel drives, wheels on 8 mm axles in 608 bearings (belt/gear drive), own speed sensors. Bench-test first | Motors on hand; modest RPM needed. *Pending approval + bench test* |
 | D-016 | 18 Dec 2026 | **Agreed:** printer is a Creality K2 Plus (350 mm³), so shell halves print in one piece | Peter's answer |
 | D-013 | 18 Dec 2026 | **Agreed:** Portal-turret-style double beep (original synthesised sounds). Proposed: I²S amp + small speaker on the Pi 5 | Peter's answer. Pi 5 has no analogue audio out. *Speaker hardware pending approval* |
