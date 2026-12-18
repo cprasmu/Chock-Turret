@@ -334,6 +334,40 @@ Shot sequence:
 
 *Concept v1 (fixed 60° barrel, no tilt) was rejected in favour of this. Its diagram is kept at `docs/hopper_launcher_concept_v1.svg` for reference.*
 
+### 7.6b Firing section: detailed model v1 (Fusion 360, for review)
+
+A separate Fusion design containing only the firing section (no tilt, no hopper), shown at 45° because the barrel always points uphill in use. It is a direct (non-parametric) model built from accurate primitives. Once dimensions are confirmed it will be rebuilt parametrically.
+
+| Load | Push | Launch |
+|---|---|---|
+| ![](docs/firing_section_1_load.png) | ![](docs/firing_section_2_push.png) | ![](docs/firing_section_3_launch.png) |
+
+**How it works:** the Malteser enters the breech from the side through the input tube and rolls back against the breech's rear wall (barrel uphill). A **standard RC servo** below the barrel swings a printed **arm (46.5 mm reach)** up through a 7 mm slot in the barrel floor (and a notch in the rear wall), sweeping the ball ~40 mm up the bore. Both tyres start to grip it when its centre is ~40 mm from rest. At ~49 mm it is squeezed ~1 mm per side, and the wheels fire it out through the muzzle barrel and the two chronograph gates. The arm swings back below the floor so the next ball can drop in. Servo travel used: ~55° of useful push (≈ +30° → −25°), full swing 50° back to 40° forward.
+
+**Changes vs concept v2:**
+- **Flywheels moved to either side of the barrel** (axes vertical, motors standing up on top), not above/below. With top/bottom wheels, the pusher arm would hit the lower wheel. Side wheels leave the space under the barrel free for the arm
+- **Flywheels much closer to the breech** (nip 48 mm from ball rest): short push, and the heavy wheels/motors sit near the future tilt pivot
+- Pusher is a **swinging arm on the standard servo** (more speed/torque than the 9 g)
+
+**Key dimensions (assumed, to confirm):**
+
+| Item | Value |
+|---|---|
+| Malteser | Ø20 mm (TBC: measure 20) |
+| Bore | Ø23 mm |
+| Flywheels | Ø50 mm (PETG hub Ø40 + TPU tyre with a 1.5 mm ball groove), 12 mm wide, centres ±34 mm from the bore axis, 48 mm from ball rest |
+| Wheel gap at nip | 18 mm (ball − 2 mm) |
+| Axles | 8 mm brass, each in two 608s (seats Ø22.1 mm in top/bottom plates) |
+| Motors | CB760 Ø24 × 30.8 mm on top, in split clamp towers, joined to the axle by a 2→8 mm coupler (1:1) |
+| Frame | Two 9 mm plates 135 × 120 mm, four Ø10 spacer pillars, M3 cap screws |
+| Servo | Standard size (40 × 20 × 37 mm body, 54 mm flange), horn axis 45 mm below the bore axis, bolted to a mount plate with 4× M3 |
+| Arm | 46.5 mm reach, 4 mm thick, Ø8 tip pad |
+| Sensors | FC-51 looking into the breech through a Ø5 hole; two slot-sensor chronograph gates 25 mm apart on the muzzle barrel |
+
+**Checked in CAD:** arm swept 55° back → 45° forward in 5° steps with no collision with the frame, flywheels or servo. Ball path up the bore is clear until the intended tyre grip.
+
+**Needed to turn this into printable parts:** Malteser measurements; CB760 shaft length and mounting face; the exact servo model and horn; whether TPU is available (fallback: O-ring tyres).
+
 ### 7.7 Pan / tilt mechanism
 
 Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing accuracy is not the hard part.
@@ -504,6 +538,7 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | D-022 | 18 Dec 2026 | FC-51 used as ball-present sensor in the feeder cradle | Peter's sensor. Needs a detection test on real Maltesers |
 | D-025 | 18 Dec 2026 | ~~Proposed: fixed 60° barrel, no tilt axis~~ **Rejected**: keep tilt | Peter: tilt should help accuracy |
 | D-026 | 18 Dec 2026 | Proposed: concept v2 (§7.6a). Hopper upright on the pan stage, fed into the breech through a **hollow tilt pivot**; tilt by NEMA17 + belt sector, 35–75° | Keeps tilt without tipping the hopper. *Pending approval* |
+| D-027 | 18 Dec 2026 | Proposed: firing section v1 (§7.6b). Side-by-side flywheels close to the breech; swinging-arm pusher on a standard servo through a slot in the barrel floor | Arm would hit a lower wheel in the top/bottom layout; short push; better tilt balance. *Pending review* |
 | D-024 | 18 Dec 2026 | **Agreed:** Fusion 360 is the primary CAD tool; SolidCraft is the fallback and for gears if useful | Peter's choice |
 | D-023 | 18 Dec 2026 | Flywheel rail from a USB-C PD trigger board + Apple adapter (Peter). Proposed: request 15 V and rely on the L298N drop + a firmware PWM cap, unless a multimeter test shows real 12 V. 5 V logic moved to a buck from 24 V | Apple adapters generally lack the 12 V PD level. *Pending adapter test* |
 | D-015 | 18 Dec 2026 | Proposed: HP CB760-60030 motors as flywheel drives, wheels on 8 mm axles in 608 bearings (belt/gear drive), own speed sensors. Bench-test first | Motors on hand; modest RPM needed. *Pending approval + bench test* |
