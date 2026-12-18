@@ -146,7 +146,7 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | **TMC2209 stepper drivers** (on hand) | Pan and tilt NEMA17s. Quiet StealthChop mode. UART link to the ESP32 for current setting and stall detection |
 | **IR proximity sensor ×1: FC-51** (confirmed) | Reflective IR obstacle sensor, digital output, range set by a trimmer pot. **Ball-present sensor at the feeder cradle**, mounted a few mm from the ball. Dark brown chocolate reflects IR less than white surfaces, so test detection on a real Malteser [TBC]. Shield it from daylight. Too slow and imprecise for speed sensing or the chronograph (slotted optical sensors are used there) |
 | **24 V supply, 60 W (2.5 A)** (confirmed) | Steppers. See §7.8 |
-| **"12 V" source: USB-C PD trigger board** (12 / 9 / 5 V selectable) fed by an **Apple USB-C power adapter** [TBC which wattage] | **Caution:** 12 V is an optional, rarely supported USB-PD level, and Apple adapters generally offer only 5 / 9 / 15 / 20 V. With 12 V selected, the board will likely fall back to **9 V**. See §7.8 for options |
+| **"12 V" source: USB-C PD trigger board** (12 / 9 / 5 V selectable only) fed by an **Apple ~96 W USB-C power adapter** (Peter thinks) | **Caution:** 12 V is an optional, rarely supported USB-PD level. The 96 W adapter is listed (by third-party sellers) as offering **5 V / 9 V / 15 V 3 A / 20 V**, with **no 12 V**. With 12 V selected, the board will likely fall back to **9 V**. This board can't request 15 V. See §7.8 for options |
 | **Micro switches ×2** | Homing switches for pan and tilt |
 | Kinect power supply | Kinect's own 12 V adapter (confirmed). Motor power is separate (see §7.8) |
 | DC motors: **HP CB760-60030** | Ø24 × 30.8 mm brushed DC (Mabuchi-made paper-feed motor from HP DeskJet printers). Listed as **12 V nominal, 2 mm shaft**, with a knurled pinion on the shaft. **Very likely no built-in encoder** (DeskJets put the encoder on the paper roller). **Flywheel candidate**, see §7.5a. **Quantity: 2** (exactly enough, no spare). Used ones are cheap on eBay, so a spare is worth getting before the bench test. [TBC: no-load RPM and current at 12 V] |
@@ -334,12 +334,13 @@ Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing 
 
 | Option | How | Notes |
 |---|---|---|
-| **A. PD board at 15 V → L298N** | L298N loses ~2 V, so the motor sees ~13 V at full PWM. Firmware caps PWM so the motor's average voltage never exceeds 12 V | Uses parts on hand. Works *because* of the L298N's voltage drop. **Front-runner if the adapter offers 15 V** |
+| **A. PD board at 15 V → L298N** | L298N loses ~2 V, so the motor sees ~13 V at full PWM. Firmware caps PWM so the motor's average voltage never exceeds 12 V | The 96 W adapter offers 15 V at 3 A (45 W, plenty). **But Peter's board only does 5/9/12 V**, so this needs a 15 V-capable trigger board (a few pounds). **Front-runner** |
 | B. PD board at 15 or 20 V → buck converter to 12 V | Clean 12 V rail | Needs a 3–5 A buck module (cheap) |
 | C. 24 V supply → buck converter to 12 V | One mains supply for all motors | 60 W budget gets tight: steppers ~15–25 W + flywheel surges ~15–25 W + 5 V logic ~5–10 W |
 | D. Test the actual adapter first | Set the board to 12 V and measure the output with a multimeter | Some adapters do offer 12 V. Takes 2 minutes |
 
-- Current needed on this rail: ~2–3 A at 12 V-equivalent (flywheel start-up surge). Most Apple USB-C adapters deliver 3 A at 15 V, which is enough
+- Current needed on this rail: ~2–3 A at 12 V-equivalent (flywheel start-up surge). The 96 W adapter's 15 V / 3 A level is enough
+- If option D (multimeter test) shows only 9 V, go with **A** (buy a 15 V-capable trigger board) or **C** (24 V supply → buck to 12 V, no new supply needed)
 
 - The **arm switch** is read by the ESP32. No shot without it, whether from a wave or from manual mode
 
@@ -423,7 +424,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 14. ~~C930 mounting?~~ **In line above/below the Kinect RGB lens to reduce parallax** (answered)
 17. **Speaker**: I²S amp + speaker vs USB speaker. *Decide later* (agreed)
 19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. **Peter undecided.** This doesn't block the next steps: Phase 2 (vision on the Pi) doesn't depend on it, and it can be decided before the Phase 1 test rig is wired
-21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). 12 V = **USB-C PD trigger board + Apple adapter** (answered). Still open: **which Apple adapter (wattage)**, and does it give 12 V or 15 V on the trigger board (multimeter test)? See §7.8
+21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). 12 V = **USB-C PD trigger board + Apple adapter** (answered). Adapter: **~96 W Apple** (Peter thinks). Still open: multimeter test of the trigger board set to 12 V (expect ~9 V), then choose option A or C in §7.8
 22. ~~IR sensor model?~~ **FC-51** (answered)
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
