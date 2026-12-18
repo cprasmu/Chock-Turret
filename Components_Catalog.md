@@ -60,6 +60,7 @@ The master list of parts available for the project. The design doc (`ChocTurret_
 | M3 nuts, plain | ? | 5.35 mm across flats × 2.4 mm | on hand | General | Trap ~5.6–5.7 AF × 2.6 mm |
 | M3 nuts, nyloc | ? | 5.43 mm across flats × 4.0 mm | on hand | Vibrating/rotating joints | Trap ~5.7 AF × 4.2 mm |
 | GT2 belt | ? | | on hand | Pan + tilt drives | Pulleys to be 3D printed |
+| Carbon-fibre tube | 3 | 10 mm OD, ~280 mm long, ID ? | optional | **Tripod legs** to raise the turret off the desk (Peter's idea), or a sensor mast for the Kinect + C930 | Join with epoxy into printed hub/foot sockets, or clamp sockets with an M3 pinch screw. Cut with a fine saw and masking tape (wear a mask; the dust is an irritant) |
 | Aluminium tube | 4 | 127 mm long, 13 mm OD / 11 mm ID (1 mm wall) | on hand | Stiff **spacer pillars** for the firing-section frame (cut to 40 mm; replaces the printed Ø10 pillars), and/or masts and standoffs (camera bracket, hopper support) | Locate in printed sockets or end caps, clamped by an M3 screw/threaded rod through the middle. Cuts with a hacksaw or pipe cutter. Too small for the Malteser bore (needs ~23 mm) |
 
 ## Fabrication & software
