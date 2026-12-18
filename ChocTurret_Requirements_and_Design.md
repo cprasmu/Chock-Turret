@@ -145,7 +145,7 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | Standard RC servos + **one 9 g micro servo** | 9 g servo: feeder escapement or pusher. Standard servo: the other feeder action if needed. Side panels (later) need two more small servos |
 | **TMC2209 stepper drivers** (on hand) | Pan and tilt NEMA17s. Quiet StealthChop mode. UART link to the ESP32 for current setting and stall detection |
 | **IR proximity sensor ×1: FC-51** (confirmed) | Reflective IR obstacle sensor, digital output, range set by a trimmer pot. **Ball-present sensor at the feeder cradle**, mounted a few mm from the ball. Dark brown chocolate reflects IR less than white surfaces, so test detection on a real Malteser [TBC]. Shield it from daylight. Too slow and imprecise for speed sensing or the chronograph (slotted optical sensors are used there) |
-| **12 V and 24 V supplies** (confirmed, [TBC current ratings]) | See §7.8 for the power plan |
+| **12 V and 24 V supplies** (confirmed). **24 V = 60 W (2.5 A)**. 12 V rating [TBC] | See §7.8 for the power plan |
 | **Micro switches ×2** | Homing switches for pan and tilt |
 | Kinect power supply | Kinect's own 12 V adapter (confirmed). Motor power is separate (see §7.8) |
 | DC motors: **HP CB760-60030** | Ø24 × 30.8 mm brushed DC (Mabuchi-made paper-feed motor from HP DeskJet printers). Listed as **12 V nominal, 2 mm shaft**, with a knurled pinion on the shaft. **Very likely no built-in encoder** (DeskJets put the encoder on the paper roller). **Flywheel candidate**, see §7.5a. **Quantity: 2** (exactly enough, no spare). Used ones are cheap on eBay, so a spare is worth getting before the bench test. [TBC: no-load RPM and current at 12 V] |
@@ -328,7 +328,8 @@ Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing 
 
 - All grounds joined at one point (ESP32, drivers, buck converter)
 - The **e-stop cuts the 12 V and 24 V motor rails**. The Pi and ESP32 stay up, so they can report the fault
-- Required current [TBC: Peter's supply ratings]: 24 V ~2 A (two NEMA17s), 12 V ~2–3 A (flywheel start-up surge + 5 V buck)
+- **24 V supply: 60 W / 2.5 A (confirmed), which is enough.** Two NEMA17s on TMC2209s at ~1 A coil current typically draw well under 1 A from a 24 V supply, because the drivers chop the current down efficiently. That leaves headroom, so the 24 V supply could also feed the 5 V buck converter if the 12 V supply is small
+- 12 V supply: needs ~2–3 A (flywheel start-up surge + 5 V buck) [TBC: Peter's rating]
 
 - The **arm switch** is read by the ESP32. No shot without it, whether from a wave or from manual mode
 
@@ -412,7 +413,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 14. ~~C930 mounting?~~ **In line above/below the Kinect RGB lens to reduce parallax** (answered)
 17. **Speaker**: I²S amp + speaker vs USB speaker. *Decide later* (agreed)
 19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. Awaiting decision
-21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). Still open: **current rating (amps)** of each?
+21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). Still open: **12 V supply rating**?
 22. ~~IR sensor model?~~ **FC-51** (answered)
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
