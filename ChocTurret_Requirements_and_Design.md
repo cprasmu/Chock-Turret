@@ -250,7 +250,7 @@ Keep **D (catapult)** as plan B if the flywheels damage the chocolate or can't h
 - **Don't hang the flywheel on the 2 mm motor shaft.** The motor's small sleeve bearings aren't meant for a heavy wheel. Instead, mount each flywheel on an **8 mm brass axle in two 608 bearings**, driven from the motor by a small belt or by the motor's existing pinion meshing with a printed gear. This gives a free choice of gear ratio, protects the motor and allows a heavier wheel (more inertia, so less speed drop per shot).
 - **Add our own speed sensing** on each flywheel axle: printed slotted disc + IR slot sensor, or a small magnet + hall sensor. The ESP32 runs closed-loop speed control.
 - **Driver:** one **L298N** module (on hand), one channel per flywheel, PWM from the ESP32 (~1–20 kHz [TBC for quietest running]). Upgrade path if heat or voltage drop is a problem: a MOSFET driver (e.g. TB6612FNG or a simple logic-level MOSFET per motor).
-- **Tyres:** TPU printed tyres (test a couple of shore hardnesses / infill densities) or a silicone sleeve.
+- **Tyres:** TPU printed tyres (test a couple of shore hardnesses / infill densities) if TPU is available [TBC]. Without TPU: rubber O-rings seated in grooves on a PETG wheel, or a silicone tube sleeve.
 
 **Bench test before committing** (part of Phase 1):
 1. No-load RPM and current at 12 V (use a phone strobe/tachometer app or a temporary slot sensor)
@@ -338,7 +338,7 @@ Since the trajectory is computed in 3D, level 3 lets us draw the predicted arc o
 Our own design in the spirit of the Portal turret (not a copy of the game model). Design ideas:
 - **Smooth white, rounded capsule body** on a slim stand, with grey/black accent panels
 - **Single red "eye" light** at the front (red LED behind a diffuser) that glows when tracking and pulses during the countdown. **No laser pointer**, because it would be aimed at faces
-- **Side panels that open** when armed (small RC servos, a good use for the micro servos) to reveal the launcher muzzle, and close again on cancel / cooldown
+- **Side panels that open** when armed (small RC servos, a good use for the micro servos) to reveal the launcher muzzle, and close again on cancel / cooldown. **Deferred to a later version** (agreed): v1 shell keeps space for the servos and hinge points so they can be added without a redesign
 - Launcher muzzle exits the front of the body. Hopper (spiral) hidden inside the body
 - Kinect + C930 sit on the **base below the turret**, not in the capsule (the Kinect is ~28 cm wide and wouldn't fit the look)
 
@@ -363,7 +363,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 3. ~~Standalone?~~ **Pi 5 standalone** (answered)
 4. ~~Wait for open mouth?~~ **No: beep + countdown, both hands up cancels** (answered)
 5. ~~Feedback style?~~ **Portal-turret-style double beep for now** (answered). Voice lines possible later
-6. ~~Look and feel?~~ **Portal-turret-inspired** (answered). Still open: any size limit on the desk? Do you want the opening side panels?
+6. ~~Look and feel?~~ **Portal-turret-inspired**. ~~Side panels?~~ **Later** (answered). Still open: any size limit on the desk?
 7. ~~Hopper capacity?~~ **20** (answered)
 8. **Budget** for extra parts (drivers, bearings, sensors, PSU)?
 9. ~~DC motor type?~~ **HP CB760-60030** (answered). Motor drivers: **L298N modules** (answered). Quantity: **2** (answered). Suggest buying a spare.
@@ -374,8 +374,10 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 15. ~~Standing or seated?~~ **Standing** (answered)
 16. ~~Desk layout?~~ **Front edge of desk facing the room; monitor/lamp nearby** (answered)
 14. ~~C930 mounting?~~ **In line above/below the Kinect RGB lens to reduce parallax** (answered)
-17. **Speaker**: I²S amp + speaker vs USB speaker. *Peter undecided*
-18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes** (answered). Still open: which filaments are on hand (white PLA/PETG, grey, red/translucent, TPU)?
+17. **Speaker**: I²S amp + speaker vs USB speaker. *Decide later* (agreed)
+19. **Pi 5 + ESP32 split** (D-004): not yet approved. What would Peter like changed?
+20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
+18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
 
 ## 10. Proposed plan (for approval, nothing started)
 
@@ -395,9 +397,9 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | ID | Date | Decision | Reason |
 |---|---|---|---|
 | D-001 | 18 Dec 2026 | Keep docs as Markdown in `~/Documents/ChocTurret` | Lives alongside future CAD and code |
-| D-002 | 18 Dec 2026 | Proposed: Kinect V1 + 2D pose model + depth lookup (not NITE skeleton) | NITE is closed-source x86 and won't run on Pi 5 / Apple silicon. *Pending approval* |
-| D-003 | 18 Dec 2026 | Proposed: twin-flywheel launcher, catapult as plan B | Exit speed largely independent of ball mass. *Pending approval* |
-| D-004 | 18 Dec 2026 | Proposed: Pi 5 (decide) + ESP32 (act + safety) split | Real-time motor control and safety independent of Linux. *Pending approval* |
+| D-002 | 18 Dec 2026 | **Approved:** Kinect V1 + 2D pose model + depth lookup (not NITE skeleton) | NITE is closed-source x86 and won't run on Pi 5 / Apple silicon |
+| D-003 | 18 Dec 2026 | **Approved:** twin-flywheel launcher, catapult as plan B | Exit speed largely independent of ball mass |
+| D-004 | 18 Dec 2026 | Proposed: Pi 5 (decide) + ESP32 (act + safety) split | Real-time motor control and safety independent of Linux. *Not yet approved: to discuss* |
 | D-005 | 18 Dec 2026 | **Agreed:** listed hardware is a pool, not a bill of materials | Peter: use what fits |
 | D-006 | 18 Dec 2026 | **Agreed:** Python backend + web UI. Kinect is the main view, C930 auxiliary/fused | Peter's requirement |
 | D-007 | 18 Dec 2026 | Proposed: FastAPI + WebSocket + MJPEG; vision in a separate process | Simple, well-supported, keeps the UI from stalling targeting. *Pending approval* |
@@ -406,7 +408,9 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | D-010 | 18 Dec 2026 | **Agreed:** UI has manual mode with projected trajectory / landing point and a Fire button (fire any time, arm switch + limits still apply) | Peter's answers |
 | D-011 | 18 Dec 2026 | **Agreed:** desk-mounted; multiple people may be in view → target lock on the waver, abort on ambiguity, clear-line-of-fire check | Peter's answers |
 | D-012 | 18 Dec 2026 | **Agreed:** targets are standing adults; turret at the front edge of the desk facing the room; bearings are 608 (8 × 22 × 7 mm) | Peter's answers |
-| D-014 | 18 Dec 2026 | **Agreed:** Portal-turret-inspired look; 20-ball hopper; C930 in line with the Kinect RGB lens. Proposed: spiral hopper inside the body | Peter's answers. *Hopper shape pending approval* |
+| D-014 | 18 Dec 2026 | **Agreed:** Portal-turret-inspired look; 20-ball hopper; C930 in line with the Kinect RGB lens. Proposed: spiral hopper inside the body | Peter's answers. *Hopper shape not yet approved: to discuss* |
+| D-017 | 18 Dec 2026 | **Agreed:** opening side panels deferred to later, but the v1 shell leaves room for them (servo space, hinge points) | Peter's answer |
+| D-018 | 18 Dec 2026 | Filament: almost any colour of PLA/PETG on hand. TPU unconfirmed. Speaker: decide later | Peter's answers |
 | D-015 | 18 Dec 2026 | Proposed: HP CB760-60030 motors as flywheel drives, wheels on 8 mm axles in 608 bearings (belt/gear drive), own speed sensors. Bench-test first | Motors on hand; modest RPM needed. *Pending approval + bench test* |
 | D-016 | 18 Dec 2026 | **Agreed:** printer is a Creality K2 Plus (350 mm³), so shell halves print in one piece | Peter's answer |
 | D-013 | 18 Dec 2026 | **Agreed:** Portal-turret-style double beep (original synthesised sounds). Proposed: I²S amp + small speaker on the Pi 5 | Peter's answer. Pi 5 has no analogue audio out. *Speaker hardware pending approval* |
