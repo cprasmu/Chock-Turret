@@ -138,10 +138,15 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | Microsoft Kinect V1 | **Primary sensor**: RGB + depth (gives distance to the mouth, which is essential for range). Needs its own 12 V supply |
 | Logitech C930e webcam | **Auxiliary view** in the web UI (wider field of view, sharper image). Could also assist tracking later. No depth |
 | Raspberry Pi 5 | **Main brain**: vision, gesture, ballistics, high-level control |
+| Raspberry Pi 3B (probably) | **Not suitable as the main brain**: quad Cortex-A53 at 1.2 GHz with 1 GB RAM, and USB 2.0 shared with Ethernet. Multi-person pose + Kinect stream + web server would run at only a few frames per second. Also not a real-time motor controller (same Linux timing issue as the Pi 5). Spare, not in the design |
 | Mac mini (M6) | Development, calibration analysis, fallback vision host if the Pi is too slow |
 | ESP32 DevKit V1 | **Real-time controller**: steppers, flywheel speed loop, feeder, sensors, safety interlock |
 | NEMA17 steppers | Pan and tilt axes |
-| Standard / micro RC servos | Feeder escapement / pusher |
+| Standard RC servos + **one 9 g micro servo** | 9 g servo: feeder escapement or pusher. Standard servo: the other feeder action if needed. Side panels (later) need two more small servos |
+| **TMC2209 stepper drivers** (on hand) | Pan and tilt NEMA17s. Quiet StealthChop mode. UART link to the ESP32 for current setting and stall detection |
+| **IR proximity sensor ×1** [TBC type, e.g. TCRT5000 / FC-51] | Ball-present sensor at the feeder cradle |
+| **Micro switches ×2** | Homing switches for pan and tilt |
+| Kinect power supply | Kinect's own 12 V adapter (confirmed). Motor power is separate (see §7.8) |
 | DC motors: **HP CB760-60030** | Ø24 × 30.8 mm brushed DC (Mabuchi-made paper-feed motor from HP DeskJet printers). Listed as **12 V nominal, 2 mm shaft**, with a knurled pinion on the shaft. **Very likely no built-in encoder** (DeskJets put the encoder on the paper roller). **Flywheel candidate**, see §7.5a. **Quantity: 2** (exactly enough, no spare). Used ones are cheap on eBay, so a spare is worth getting before the bench test. [TBC: no-load RPM and current at 12 V] |
 | Motor controllers: **L298N dual H-bridge modules** (several) | One module drives **both flywheel motors** (one channel each). PWM on the ENA/ENB pins from the ESP32, which works with 3.3 V logic. Notes: (1) the L298N loses ~2 V inside, so a 12 V supply gives the motor ~10 V, which is fine at our modest RPM [TBC in bench test]; (2) it runs warm. The modules **have heatsinks fitted** (confirmed), so just leave some airflow around them inside the body; (3) its "brake" mode (both inputs equal) can stop the flywheels quickly. **Not used for the NEMA17s**: no current control or microstepping there, so TMC2209 drivers are still proposed |
 | **3D printer: Creality K2 Plus + CFS** (multi-colour unit, confirmed) | Enclosed CoreXY, **350 × 350 × 350 mm** build volume, prints PLA / PETG / TPU / ABS. Multi-colour parts possible (white body, grey accents, red eye diffuser). Structure, hopper, feeder, wheel hubs, shell. Big enough to print each shell half in one piece. TPU → flywheel tyres |
@@ -170,7 +175,17 @@ Notes:
 
 ### 6.3 To buy
 
-**Probably need to buy [TBC]:** I²S amp board (e.g. MAX98357A) + small speaker (unless a USB speaker is to hand), TMC2209 stepper drivers, GT2 belts/pulleys, a lazy-susan/turntable bearing, flywheel motors with speed feedback (if existing DC motors lack it), IR break-beam sensors, 12 V PSU, e-stop, limit switches, LED ring.
+**Already on hand (no need to buy):** TMC2209 drivers, GT2 belts (pulleys 3D-printed), 2 micro switches, 1 IR proximity sensor, 1 × 9 g servo, L298N boards, Kinect PSU.
+
+**Probably need to buy [TBC]:**
+- Motor power supply: 12 V (or 24 V for faster steppers), ~5 A [TBC: anything on hand?]
+- **4 × slotted optical / IR break-beam sensors**: 2 for flywheel speed, 2 for the muzzle chronograph (cheap, sold in packs)
+- Spare CB760-60030 motor
+- E-stop button, arm switch (toggle/key switch)
+- LED ring / NeoPixels (eye + status)
+- Speaker setup (decide later)
+- Optional: metal GT2 20T pulley for the pan motor (printed is fine to start)
+- Optional: lazy-susan bearing, only if the printed turntable (§7.7) proves wobbly
 
 ## 7. Design concept
 
@@ -193,6 +208,14 @@ Notes:
 ```
 
 The Mac mini is for development and heavier calibration analysis. It's also the fallback vision host if the Pi 5 proves too slow (in that case the backend moves to the Mac and the ESP32 stays the same).
+
+**Why a microcontroller as well as the Pi 5?** (Peter asked; under discussion, D-004)
+1. **Step timing:** with 1/16 microstepping and a 1:5 belt, the pan axis needs ~16,000 steps per turn. Smooth, fast moves mean pulse trains of ~10–20 kHz with accurate acceleration ramps. Linux on the Pi is not real-time, and a busy vision process causes timing jitter, so moves get rough or lose steps. (The `pigpio` library, used for hardware-timed pulses on older Pis, doesn't support the Pi 5.)
+2. **Flywheel speed loop:** counting sensor pulses and adjusting motor PWM ~1,000 times a second, steadily, is what gives consistent exit speed (risk R1).
+3. **Safety independent of Linux:** if the Pi's software hangs mid-shot, the ESP32 watchdog stops the flywheels and freezes the axes. Speed and elevation limits live where a bug in the vision code can't override them.
+4. **It's already on hand** and costs ~£5 if replaced.
+
+**Pi-only alternative**, if preferred: the TMC2209 can generate its own steps in velocity mode over UART, and the flywheels could run open-loop PWM from the Pi's hardware PWM pins. Simpler wiring, but rougher motion, less consistent shots, and no independent safety layer. **Recommendation: keep the ESP32.**
 
 Split of duties: the **Pi decides where to shoot** and the **ESP32 makes it happen** with tight timing. The ESP32 also owns the safety limits (SR-1, SR-2, SR-4), so they hold even if the Pi crashes.
 
@@ -279,7 +302,8 @@ If they fall short: fall back to 370/380-size hobby motors or small brushless ou
 
 Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing accuracy is not the hard part.
 
-- **Pan**: NEMA17 + GT2 belt reduction (~1:4–1:5) onto a turntable bearing; ±90° range [A]
+- **Pan**: NEMA17 + GT2 belt reduction (~1:4–1:5); ±90° range [A]. No lazy-susan bearing on hand, so use a **printed turntable**: a central 8 mm brass shaft in two stacked 608 bearings takes the sideways load, and 3–4 more 608s act as rollers on a printed ring track to carry the weight and stop rocking. Uses parts already on hand. The large pulley is printed into the turntable rim
+- GT2 pulleys are 3D-printed (agreed). The small motor pulleys are printed with an M3 nut trap and grub screw onto the NEMA17's D-flat
 - **Tilt**: NEMA17 with belt reduction (or direct), range ~30°–75° (SR-1 minimum enforced). Tilt yoke on an **8 mm brass shaft in two 608 bearings**
 - TMC2209 drivers (quiet, microstepping), limit switches for homing
 - Steppers chosen over RC servos for resolution and repeatability. Servos are used for the feeder.
@@ -375,7 +399,9 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 16. ~~Desk layout?~~ **Front edge of desk facing the room; monitor/lamp nearby** (answered)
 14. ~~C930 mounting?~~ **In line above/below the Kinect RGB lens to reduce parallax** (answered)
 17. **Speaker**: I²S amp + speaker vs USB speaker. *Decide later* (agreed)
-19. **Pi 5 + ESP32 split** (D-004): not yet approved. What would Peter like changed?
+19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. Awaiting decision
+21. **Motor power supply**: anything on hand (12 V or 24 V, how many amps)? The Kinect has its own adapter (answered)
+22. **IR proximity sensor**: which model (e.g. TCRT5000, FC-51, Sharp GP2Y)?
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
 
@@ -411,6 +437,8 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | D-014 | 18 Dec 2026 | **Agreed:** Portal-turret-inspired look; 20-ball hopper; C930 in line with the Kinect RGB lens. Proposed: spiral hopper inside the body | Peter's answers. *Hopper shape not yet approved: to discuss* |
 | D-017 | 18 Dec 2026 | **Agreed:** opening side panels deferred to later, but the v1 shell leaves room for them (servo space, hinge points) | Peter's answer |
 | D-018 | 18 Dec 2026 | Filament: almost any colour of PLA/PETG on hand. TPU unconfirmed. Speaker: decide later | Peter's answers |
+| D-019 | 18 Dec 2026 | On hand: TMC2209s, GT2 belts (printed pulleys), 2 micro switches (homing), 1 IR proximity sensor, 1 × 9 g servo, Kinect PSU. Pi 3B not used (too slow) | Peter's inventory |
+| D-020 | 18 Dec 2026 | Proposed: printed turntable using 608 bearings instead of a lazy-susan bearing | No lazy susan on hand; uses existing parts. *Pending approval* |
 | D-015 | 18 Dec 2026 | Proposed: HP CB760-60030 motors as flywheel drives, wheels on 8 mm axles in 608 bearings (belt/gear drive), own speed sensors. Bench-test first | Motors on hand; modest RPM needed. *Pending approval + bench test* |
 | D-016 | 18 Dec 2026 | **Agreed:** printer is a Creality K2 Plus (350 mm³), so shell halves print in one piece | Peter's answer |
 | D-013 | 18 Dec 2026 | **Agreed:** Portal-turret-style double beep (original synthesised sounds). Proposed: I²S amp + small speaker on the Pi 5 | Peter's answer. Pi 5 has no analogue audio out. *Speaker hardware pending approval* |
