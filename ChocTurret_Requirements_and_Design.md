@@ -153,6 +153,15 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | Motor controllers: **L298N dual H-bridge modules** (several) | One module drives **both flywheel motors** (one channel each). PWM on the ENA/ENB pins from the ESP32, which works with 3.3 V logic. Notes: (1) the L298N loses ~2 V inside, so a 12 V supply gives the motor ~10 V, which is fine at our modest RPM [TBC in bench test]; (2) it runs warm. The modules **have heatsinks fitted** (confirmed), so just leave some airflow around them inside the body; (3) its "brake" mode (both inputs equal) can stop the flywheels quickly. **Not used for the NEMA17s**: no current control or microstepping there, so TMC2209 drivers are still proposed |
 | **3D printer: Creality K2 Plus + CFS** (multi-colour unit, confirmed) | Enclosed CoreXY, **350 × 350 × 350 mm** build volume, prints PLA / PETG / TPU / ABS. Multi-colour parts possible (white body, grey accents, red eye diffuser). Structure, hopper, feeder, wheel hubs, shell. Big enough to print each shell half in one piece. TPU → flywheel tyres |
 
+### 6.1a CAD software
+
+| Tool | Notes |
+|---|---|
+| **Autodesk Fusion 360** (available, and I can drive it directly in this setup) | Fully parametric, so key sizes can be **user parameters** that update the whole model: Malteser diameter, bore clearance, M3 counterbore/nut trap, 608 seat, belt spacing. Exports STEP / STL / 3MF |
+| **SolidCraft** (available, and I can drive it directly in this setup) | Has built-in **gear generators** (spur, helical, bevel, worm, rack, planetary, cycloidal), useful for any geared drive (e.g. motor pinion → flywheel gear, feeder indexer) |
+
+Proposal [A]: pick **one primary CAD tool** for the main assembly so there's a single source of truth, and use the other only for standalone parts if it does them better (e.g. gears). Repo layout: `cad/` for native files + STEP exports, `print/` for STL/3MF ready to slice. No CAD work starts until the design is approved.
+
 ### 6.2 Mechanical
 
 | Item | Details | Likely role |
@@ -426,6 +435,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. **Peter undecided.** This doesn't block the next steps: Phase 2 (vision on the Pi) doesn't depend on it, and it can be decided before the Phase 1 test rig is wired
 21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). 12 V = **USB-C PD trigger board + Apple adapter** (answered). Adapter: **~96 W Apple** (Peter thinks). Still open: multimeter test of the trigger board set to 12 V (expect ~9 V), then choose option A or C in §7.8
 22. ~~IR sensor model?~~ **FC-51** (answered)
+23. **CAD**: Fusion 360 or SolidCraft as the primary tool? Which are you more comfortable editing yourself?
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
 
