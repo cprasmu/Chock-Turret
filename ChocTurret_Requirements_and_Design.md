@@ -145,7 +145,8 @@ This is a **pool of parts available**. Not everything needs to be used: we pick 
 | Standard RC servos + **one 9 g micro servo** | 9 g servo: feeder escapement or pusher. Standard servo: the other feeder action if needed. Side panels (later) need two more small servos |
 | **TMC2209 stepper drivers** (on hand) | Pan and tilt NEMA17s. Quiet StealthChop mode. UART link to the ESP32 for current setting and stall detection |
 | **IR proximity sensor ×1: FC-51** (confirmed) | Reflective IR obstacle sensor, digital output, range set by a trimmer pot. **Ball-present sensor at the feeder cradle**, mounted a few mm from the ball. Dark brown chocolate reflects IR less than white surfaces, so test detection on a real Malteser [TBC]. Shield it from daylight. Too slow and imprecise for speed sensing or the chronograph (slotted optical sensors are used there) |
-| **12 V and 24 V supplies** (confirmed). **24 V = 60 W (2.5 A)**. 12 V rating [TBC] | See §7.8 for the power plan |
+| **24 V supply, 60 W (2.5 A)** (confirmed) | Steppers. See §7.8 |
+| **"12 V" source: USB-C PD trigger board** (12 / 9 / 5 V selectable) fed by an **Apple USB-C power adapter** [TBC which wattage] | **Caution:** 12 V is an optional, rarely supported USB-PD level, and Apple adapters generally offer only 5 / 9 / 15 / 20 V. With 12 V selected, the board will likely fall back to **9 V**. See §7.8 for options |
 | **Micro switches ×2** | Homing switches for pan and tilt |
 | Kinect power supply | Kinect's own 12 V adapter (confirmed). Motor power is separate (see §7.8) |
 | DC motors: **HP CB760-60030** | Ø24 × 30.8 mm brushed DC (Mabuchi-made paper-feed motor from HP DeskJet printers). Listed as **12 V nominal, 2 mm shaft**, with a knurled pinion on the shaft. **Very likely no built-in encoder** (DeskJets put the encoder on the paper roller). **Flywheel candidate**, see §7.5a. **Quantity: 2** (exactly enough, no spare). Used ones are cheap on eBay, so a spare is worth getting before the bench test. [TBC: no-load RPM and current at 12 V] |
@@ -321,15 +322,24 @@ Target accuracy check: at 3 m, a 0.1° pan error ≈ 5 mm sideways, so pointing 
 | Rail | Source | Feeds | Notes |
 |---|---|---|---|
 | **24 V** | 24 V supply | TMC2209s → pan & tilt NEMA17s | Higher voltage gives better torque at speed, so the pan moves faster. TMC2209 is rated up to ~29 V, fine at 24 V |
-| **12 V** | 12 V supply | L298N → flywheel motors | Matches the CB760-60030's 12 V rating. Do **not** run the flywheels from 24 V |
-| **5 V** | Buck converter from 12 V (~3 A) | ESP32, servos, FC-51, slot sensors, LED ring | Servos get their own 5 V feed with a big capacitor, so their current spikes don't reset the ESP32. Don't power these from the L298N's on-board 5 V regulator |
+| **Flywheel rail (~12 V)** | USB-C PD trigger board + Apple adapter (Peter's proposal). See the open issue below | L298N → flywheel motors | Motors are rated 12 V, so the motor's average voltage must not exceed 12 V. Do **not** run the flywheels straight from 24 V |
+| **5 V** | Buck converter (~3 A) from the 24 V supply (plenty of headroom) | ESP32, servos, FC-51, slot sensors, LED ring | Servos get their own 5 V feed with a big capacitor, so their current spikes don't reset the ESP32. Don't power these from the L298N's on-board 5 V regulator |
 | Pi 5 | Official 27 W USB-C supply | Pi 5 (+ C930 over USB) | Kept separate so motor noise can't crash the Pi |
 | Kinect | Its own 12 V adapter (confirmed) | Kinect | — |
 
 - All grounds joined at one point (ESP32, drivers, buck converter)
 - The **e-stop cuts the 12 V and 24 V motor rails**. The Pi and ESP32 stay up, so they can report the fault
 - **24 V supply: 60 W / 2.5 A (confirmed), which is enough.** Two NEMA17s on TMC2209s at ~1 A coil current typically draw well under 1 A from a 24 V supply, because the drivers chop the current down efficiently. That leaves headroom, so the 24 V supply could also feed the 5 V buck converter if the 12 V supply is small
-- 12 V supply: needs ~2–3 A (flywheel start-up surge + 5 V buck) [TBC: Peter's rating]
+- **Flywheel ("12 V") rail: open issue.** Peter's planned source is a USB-C PD trigger board on an Apple USB-C adapter. 12 V is an optional level in USB-PD that Apple adapters typically don't offer (they give 5 / 9 / 15 / 20 V), so a board set to 12 V will likely drop to 9 V. After the L298N's ~2 V loss, the motors would see only ~7 V. Options:
+
+| Option | How | Notes |
+|---|---|---|
+| **A. PD board at 15 V → L298N** | L298N loses ~2 V, so the motor sees ~13 V at full PWM. Firmware caps PWM so the motor's average voltage never exceeds 12 V | Uses parts on hand. Works *because* of the L298N's voltage drop. **Front-runner if the adapter offers 15 V** |
+| B. PD board at 15 or 20 V → buck converter to 12 V | Clean 12 V rail | Needs a 3–5 A buck module (cheap) |
+| C. 24 V supply → buck converter to 12 V | One mains supply for all motors | 60 W budget gets tight: steppers ~15–25 W + flywheel surges ~15–25 W + 5 V logic ~5–10 W |
+| D. Test the actual adapter first | Set the board to 12 V and measure the output with a multimeter | Some adapters do offer 12 V. Takes 2 minutes |
+
+- Current needed on this rail: ~2–3 A at 12 V-equivalent (flywheel start-up surge). Most Apple USB-C adapters deliver 3 A at 15 V, which is enough
 
 - The **arm switch** is read by the ESP32. No shot without it, whether from a wave or from manual mode
 
@@ -412,8 +422,8 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 16. ~~Desk layout?~~ **Front edge of desk facing the room; monitor/lamp nearby** (answered)
 14. ~~C930 mounting?~~ **In line above/below the Kinect RGB lens to reduce parallax** (answered)
 17. **Speaker**: I²S amp + speaker vs USB speaker. *Decide later* (agreed)
-19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. Awaiting decision
-21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). Still open: **12 V supply rating**?
+19. **Pi 5 + ESP32 split** (D-004): Peter questioned the need for the ESP32. Reasons and a Pi-only alternative are in §7.1. **Peter undecided.** This doesn't block the next steps: Phase 2 (vision on the Pi) doesn't depend on it, and it can be decided before the Phase 1 test rig is wired
+21. ~~Motor power supply?~~ **Both 12 V and 24 V available** (answered). 24 V = **60 W** (answered, enough). 12 V = **USB-C PD trigger board + Apple adapter** (answered). Still open: **which Apple adapter (wattage)**, and does it give 12 V or 15 V on the trigger board (multimeter test)? See §7.8
 22. ~~IR sensor model?~~ **FC-51** (answered)
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
@@ -454,6 +464,7 @@ Phases 1 and 2 are independent and can run in parallel. Phase 1 is first priorit
 | D-020 | 18 Dec 2026 | Proposed: printed turntable using 608 bearings instead of a lazy-susan bearing | No lazy susan on hand; uses existing parts. *Pending approval* |
 | D-021 | 18 Dec 2026 | Proposed power plan: 24 V steppers, 12 V flywheels, 5 V buck for logic/servos, Pi and Kinect on their own supplies, e-stop on motor rails | Both supplies on hand. *Pending approval + supply ratings* |
 | D-022 | 18 Dec 2026 | FC-51 used as ball-present sensor in the feeder cradle | Peter's sensor. Needs a detection test on real Maltesers |
+| D-023 | 18 Dec 2026 | Flywheel rail from a USB-C PD trigger board + Apple adapter (Peter). Proposed: request 15 V and rely on the L298N drop + a firmware PWM cap, unless a multimeter test shows real 12 V. 5 V logic moved to a buck from 24 V | Apple adapters generally lack the 12 V PD level. *Pending adapter test* |
 | D-015 | 18 Dec 2026 | Proposed: HP CB760-60030 motors as flywheel drives, wheels on 8 mm axles in 608 bearings (belt/gear drive), own speed sensors. Bench-test first | Motors on hand; modest RPM needed. *Pending approval + bench test* |
 | D-016 | 18 Dec 2026 | **Agreed:** printer is a Creality K2 Plus (350 mm³), so shell halves print in one piece | Peter's answer |
 | D-013 | 18 Dec 2026 | **Agreed:** Portal-turret-style double beep (original synthesised sounds). Proposed: I²S amp + small speaker on the Pi 5 | Peter's answer. Pi 5 has no analogue audio out. *Speaker hardware pending approval* |
