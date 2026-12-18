@@ -131,6 +131,8 @@ Milk chocolate shell around a light honeycomb (malt) centre. Light for its size,
 
 This is a **pool of parts available**. Not everything needs to be used: we pick what fits the design best. Peter will add more parts as he thinks of them.
 
+> **Master parts list: [`Components_Catalog.md`](Components_Catalog.md).** Add new finds there. The tables below explain how parts are used in the design.
+
 ### 6.1 Electronics, sensors, compute
 
 | Item | Likely role |
