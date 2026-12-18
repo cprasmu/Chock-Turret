@@ -499,6 +499,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 22. ~~IR sensor model?~~ **FC-51** (answered)
 23. ~~CAD tool?~~ **Fusion 360 primary, SolidCraft fallback** (answered)
 24. ~~Fixed 60° barrel?~~ **No, keep tilt** (answered). **Concept v2 (§7.6a)**: approve the hollow-pivot feed and the spiral hopper as drawn?
+25. **Flywheel drive: undecided.** (a) 8 mm axle in two 608s + **flexible (Oldham) coupler** to the motor: bearings take the squeeze/imbalance loads, the motor only supplies torque, longer motor life, heavier wheel = steadier speed (current recommendation). Or (b) **direct drive**: wheel on the 2 mm motor shaft, no axle/bearings/coupler; far simpler, but the motor bushings take all the load and the wheel must be light. Note: the model's current solid coupler is a placeholder. A rigid coupler plus two 608s would over-constrain the shaft (3 supports in line), so it must not be built as drawn. Needed to decide: motor shaft length, pinion size/teeth (removable?), mounting holes. Could be settled by bench-testing both
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
 
