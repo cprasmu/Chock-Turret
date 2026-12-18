@@ -309,6 +309,7 @@ If they fall short: fall back to 370/380-size hobby motors or small brushless ou
 | Two parallel columns, ~200 mm each, merging at a Y | Simple but the merge point can jam |
 | Small bulk bin + rotating indexer disc (like a gumball machine) | Very compact. Agitation may scuff chocolate |
 - **Escapement**: a servo-driven rotary indexer or a two-gate "airlock", which lets exactly one ball drop into a staging cradle. Avoids jams from the stack pressing on the pusher.
+  - **Alternative to keep in mind (Peter: keep a note):** drive the rotary indexer with the **HP CB605-60043** motor through a **printed worm wheel**. Its built-in encoder (slotted disc + optical sensor) lets the ESP32 index exactly one pocket per shot and confirm the move, and a worm drive usually can't be back-driven, so the wheel holds still between shots. Worm measured at Ø5 mm, ~2 mm pitch (possibly module 0.6). Still to measure: 10-thread length, number of starts, motor voltage, encoder wires. SolidCraft's worm-wheel generator can make the matching wheel. Print with a 0.2–0.25 mm nozzle if possible (small teeth). See `Components_Catalog.md`
 - **Pusher**: servo arm (or small linear actuator) pushes the staged ball into the flywheels.
 - **Sensors**: break-beam at the cradle (ball present / hopper empty), the chronograph confirms the ball actually left.
 - Open point: does the hopper ride on the tilt axis (simpler feed path, more moving mass) or stay on the pan base with the feed passing through the tilt pivot?
@@ -506,6 +507,7 @@ Styling constraints: a capsule body that pans and tilts means the launcher, feed
 23. ~~CAD tool?~~ **Fusion 360 primary, SolidCraft fallback** (answered)
 24. ~~Fixed 60° barrel?~~ **No, keep tilt** (answered). **Concept v2 (§7.6a)**: approve the hollow-pivot feed and the spiral hopper as drawn?
 25. **Flywheel drive: undecided.** (a) 8 mm axle in two 608s + **flexible (Oldham) coupler** to the motor: bearings take the squeeze/imbalance loads, the motor only supplies torque, longer motor life, heavier wheel = steadier speed (current recommendation). Or (b) **direct drive**: wheel on the 2 mm motor shaft, no axle/bearings/coupler; far simpler, but the motor bushings take all the load and the wheel must be light. Note: the model's current solid coupler is a placeholder. A rigid coupler plus two 608s would over-constrain the shaft (3 supports in line), so it must not be built as drawn. Needed to decide: motor shaft length, pinion size/teeth (removable?), mounting holes. Could be settled by bench-testing both
+26. **Escapement drive (idea to keep):** 9 g servo (baseline) or the **CB605-60043 worm + encoder motor** with a printed worm wheel (see §7.6). To decide later. Needs: worm 10-thread length, number of starts, motor voltage, encoder wiring
 20. **Spiral hopper** (D-014): not yet approved. What would Peter like changed?
 18. ~~3D printer?~~ **Creality K2 Plus** (answered). **CFS: yes**. **Almost any colour in PLA/PETG** (answered). Still open: **TPU** available?
 
