@@ -5,6 +5,12 @@ Run:  .venv/bin/python software/vision/camera_probe.py
 Paste the output into the chat if a camera won't show a picture.
 """
 
+import os
+
+# OpenCV on macOS tries to request camera permission itself, which can hang when run
+# from a script. VS Code / Terminal already hold the permission, so skip that request.
+os.environ.setdefault("OPENCV_AVFOUNDATION_SKIP_AUTH", "1")
+
 import subprocess
 import sys
 import time
@@ -62,6 +68,7 @@ def main():
         print(cams)
     print("\nOpenCV index test (brightness 0 = black picture, ~100+ = normal):")
     for i in range(MAX_INDEX):
+        print(f"  trying index {i} ...", flush=True)
         r = probe(i)
         print("  ", r)
     print("\nDone. If a camera's light came on during the test, note which index it was.")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ChocTurret: Kinect + Logitech C930 side-by-side test.
 
-Left: Kinect colour image. Right: the webcam (C930), scaled to the same height.
+Left: Kinect colour image. Right: the webcam (Logi C920e), scaled to the same height.
 Shows each camera's frame rate and resolution, so you can compare the views
 (the C930 is wider) and line the two cameras up.
 
@@ -13,7 +13,7 @@ Keys (video window focused):
 
 Run:  .venv/bin/python software/vision/dual_camera_test.py [--name PATTERN] [--cam N]
 
-By default it looks for a camera whose name contains "logi" or "c930" (case-insensitive),
+By default it looks for a camera whose name contains "logi", "c920" or "c930" (case-insensitive),
 using macOS's camera list (needs pyobjc-framework-AVFoundation, installed by
 setup_vision.sh), and skips any camera that only delivers black frames.
 
@@ -21,6 +21,12 @@ macOS asks for camera permission the first time (for Terminal or VS Code).
 If the webcam view stays black, allow it in System Settings > Privacy & Security > Camera
 and run again.
 """
+
+import os
+
+# OpenCV on macOS tries to request camera permission itself, which can hang when run
+# from a script. VS Code / Terminal already hold the permission, so skip that request.
+os.environ.setdefault("OPENCV_AVFOUNDATION_SKIP_AUTH", "1")
 
 import argparse
 import re
@@ -39,10 +45,10 @@ except ImportError:
 
 REPO = Path(__file__).resolve().parents[2]
 CAPTURES = REPO / "captures"
-WINDOW = "ChocTurret cameras (Kinect | C930)"
+WINDOW = "ChocTurret cameras (Kinect | webcam)"
 WEBCAM_W, WEBCAM_H = 1280, 720   # ask the C930 for 720p (it can do 1080p, but 720p is faster)
 MAX_CAM_INDEX = 5
-DEFAULT_NAME = r"logi|c930"     # matches "Logitech ...", "Logi ...", "C930e" (case-insensitive)
+DEFAULT_NAME = r"logi|c9[23]0"  # matches "Logitech ...", "Logi ...", "C920e", "C930e" (case-insensitive)
 
 
 def _stop_cleanly(signum, frame):
@@ -87,7 +93,7 @@ def candidate_indices(pattern):
     order = []
     if cams:
         rx = re.compile(pattern, re.IGNORECASE)
-        print("Cameras macOS reports:", ", ".join(n for n, _ in cams))
+        print("Cameras macOS reports:", ", ".join(n for n, _ in cams), flush=True)
         # OpenCV numbers cameras in macOS's list order (some builds sort by ID), so try both.
         for listing in (cams, sorted(cams, key=lambda c: c[1])):
             for i, (name, _) in enumerate(listing):
@@ -108,7 +114,10 @@ def find_webcam(pattern, first=None, skip=()):
     for i in order:
         if i in skip:
             continue
+        print(f"  trying camera index {i} ...", flush=True)
+        t0 = time.time()
         cap = open_webcam(i)
+        print(f"    index {i}: {'picture OK' if cap is not None else 'no picture'} ({time.time() - t0:.1f} s)", flush=True)
         if cap is not None:
             name = cams[i][0] if cams and i < len(cams) else "camera"
             return i, cap, name
@@ -141,7 +150,7 @@ class Rate:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default=DEFAULT_NAME,
-                    help="regex for the webcam name (default: logi|c930, case-insensitive)")
+                    help="regex for the webcam name (default: logi|c920|c930, case-insensitive)")
     ap.add_argument("--cam", type=int, default=None, help="webcam index to try first")
     args = ap.parse_args()
 
