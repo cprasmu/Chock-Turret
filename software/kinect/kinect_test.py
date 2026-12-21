@@ -2,15 +2,22 @@
 """ChocTurret: Kinect V1 smoke test.
 
 Shows the Kinect's colour image and a colourised depth image side by side,
-with the distance to whatever is at the centre of the view.
+with the distance to whatever is at the centre of the view, plus controls for
+the Kinect's built-in tilt motor.
 
-Keys (with the video window focused):
-    q / Esc   quit
-    s         save a snapshot (colour PNG + raw depth .npy) to <repo>/captures/
+Controls (with the video window focused):
+    Tilt slider   drag to set the tilt angle (-27 .. +27 degrees)
+    Up / Down     tilt up / down 2 degrees (also: w = up, z = down)
+    0             level (0 degrees)
+    l             cycle the Kinect's LED colour
+    s             save a snapshot (colour PNG + raw depth .npy) to <repo>/captures/
+    q / Esc       quit (returns the Kinect to level)
 
 Run:  .venv/bin/python software/kinect/kinect_test.py
 """
 
+import ctypes
+import glob
 import sys
 import time
 from pathlib import Path
@@ -26,6 +33,7 @@ except ImportError:
 
 REPO = Path(__file__).resolve().parents[2]
 CAPTURES = REPO / "captures"
+WINDOW = "ChocTurret Kinect test (colour | depth)"
 
 # Prefer depth in millimetres if this build of the wrapper offers it;
 # otherwise use raw 11-bit values and convert.
@@ -34,7 +42,113 @@ DEPTH_FMT = DEPTH_MM if DEPTH_MM is not None else freenect.DEPTH_11BIT
 
 NEAR_MM, FAR_MM = 500, 4000  # colour scale range for the depth view
 
+TILT_LIMIT = 27       # degrees; the motor's physical range is about +/-27
+TILT_STEP = 2         # degrees per key press
+TILT_MIN_GAP_S = 0.3  # don't send motor commands faster than this
 
+# Arrow-key codes from cv2.waitKeyEx on macOS, Linux and Windows.
+KEYS_UP = {63232, 65362, 2490368, 0x260000}
+KEYS_DOWN = {63233, 65364, 2621440, 0x280000}
+
+LEDS = [("off", 0), ("green", 1), ("red", 2), ("yellow", 3),
+        ("blink green", 4), ("blink red/yellow", 6)]
+
+
+# ---------------------------------------------------------------- tilt motor
+class RawTiltState(ctypes.Structure):
+    """Mirror of libfreenect's freenect_raw_tilt_state."""
+    _fields_ = [("accelerometer_x", ctypes.c_int16),
+                ("accelerometer_y", ctypes.c_int16),
+                ("accelerometer_z", ctypes.c_int16),
+                ("tilt_angle", ctypes.c_int8),
+                ("tilt_status", ctypes.c_int)]
+
+
+TILT_STATUS = {0: "stopped", 1: "at limit", 4: "moving"}
+
+
+class Tilt:
+    """Kinect tilt motor + LED via libfreenect's C sync API.
+
+    The Python wrapper only exposes tilt through its async API, so we call
+    the same libfreenect_sync library the wrapper already has loaded; it
+    shares the open device with sync_get_depth / sync_get_video.
+    """
+
+    def __init__(self):
+        self.lib = None
+        self.target = 0
+        self.sent = None
+        self.last_send = 0.0
+        self.led_index = 1
+        path = self._find_lib()
+        if path is None:
+            print("Tilt control unavailable: couldn't find libfreenect_sync.")
+            return
+        lib = ctypes.CDLL(path)
+        lib.freenect_sync_set_tilt_degs.argtypes = [ctypes.c_int, ctypes.c_int]
+        lib.freenect_sync_set_tilt_degs.restype = ctypes.c_int
+        lib.freenect_sync_get_tilt_state.argtypes = [
+            ctypes.POINTER(ctypes.POINTER(RawTiltState)), ctypes.c_int]
+        lib.freenect_sync_get_tilt_state.restype = ctypes.c_int
+        lib.freenect_sync_set_led.argtypes = [ctypes.c_int, ctypes.c_int]
+        lib.freenect_sync_set_led.restype = ctypes.c_int
+        self.lib = lib
+
+    @staticmethod
+    def _find_lib():
+        here = Path(__file__).resolve().parent
+        patterns = [
+            str(here / "third_party/libfreenect/build/lib/libfreenect_sync.0.dylib"),
+            str(here / "third_party/libfreenect/build/lib/libfreenect_sync.so.0"),
+            str(here / "third_party/libfreenect/build/lib/libfreenect_sync*.dylib"),
+            str(here / "third_party/libfreenect/build/lib/libfreenect_sync*.so*"),
+        ]
+        for pat in patterns:
+            hits = sorted(glob.glob(pat))
+            if hits:
+                return hits[0]
+        return None
+
+    @property
+    def available(self):
+        return self.lib is not None
+
+    def set_target(self, degrees):
+        self.target = int(max(-TILT_LIMIT, min(TILT_LIMIT, round(degrees))))
+
+    def service(self):
+        """Send the target to the motor if it changed (rate-limited)."""
+        if not self.available or self.target == self.sent:
+            return
+        now = time.time()
+        if now - self.last_send < TILT_MIN_GAP_S:
+            return
+        if self.lib.freenect_sync_set_tilt_degs(self.target, 0) == 0:
+            self.sent = self.target
+        self.last_send = now
+
+    def state(self):
+        """Return (reported angle in degrees or None, status text)."""
+        if not self.available:
+            return None, "n/a"
+        ptr = ctypes.POINTER(RawTiltState)()
+        if self.lib.freenect_sync_get_tilt_state(ctypes.byref(ptr), 0) != 0 or not ptr:
+            return None, "no data"
+        s = ptr.contents
+        angle = None if s.tilt_angle == -128 else s.tilt_angle / 2.0
+        return angle, TILT_STATUS.get(s.tilt_status, str(s.tilt_status))
+
+    def next_led(self):
+        if not self.available:
+            return None
+        self.led_index = (self.led_index + 1) % len(LEDS)
+        name, code = LEDS[self.led_index]
+        self.lib.freenect_sync_set_led(code, 0)
+        return name
+
+
+# ---------------------------------------------------------------- depth view
 def raw11_to_mm(raw):
     """Approximate conversion of Kinect V1 raw 11-bit depth to millimetres."""
     raw = raw.astype(np.float32)
@@ -85,15 +199,35 @@ def troubleshoot():
     )
 
 
+def text(img, msg, y, scale=0.7):
+    cv2.putText(img, msg, (10, y), cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), 4)
+    cv2.putText(img, msg, (10, y), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), 2)
+
+
+# ---------------------------------------------------------------- main loop
 def main():
     print("Depth format:", "millimetres" if DEPTH_FMT == DEPTH_MM else "raw 11-bit (converted)")
     depth, video = grab()
     if depth is None:
         troubleshoot()
         return 1
-    print(f"Colour frame {video.shape}, depth frame {depth.shape}. Press q to quit, s to snapshot.")
+    print(f"Colour frame {video.shape}, depth frame {depth.shape}.")
+
+    tilt = Tilt()
+    cv2.namedWindow(WINDOW)
+    if tilt.available:
+        # Slider position 0..2*LIMIT maps to -LIMIT..+LIMIT degrees.
+        def on_slider(pos):
+            tilt.set_target(pos - TILT_LIMIT)
+        cv2.createTrackbar("Tilt", WINDOW, TILT_LIMIT, 2 * TILT_LIMIT, on_slider)
+        tilt.set_target(0)
+        print("Tilt: slider, Up/Down arrows (or w/z), 0 = level. "
+              "l = LED, s = snapshot, q = quit.")
+    else:
+        print("Keys: s = snapshot, q = quit.")
 
     frames, t0, fps = 0, time.time(), 0.0
+    led_msg, led_msg_until = "", 0.0
     try:
         while True:
             depth, video = grab()
@@ -108,26 +242,51 @@ def main():
             for img in (rgb, dep):
                 cv2.drawMarker(img, (w // 2, h // 2), (255, 255, 255), cv2.MARKER_CROSS, 24, 2)
             dist = centre_distance(mm)
-            label = f"centre: {dist / 1000:.2f} m" if dist else "centre: no reading"
-            cv2.putText(dep, label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-            cv2.putText(rgb, f"{fps:.1f} fps", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+            text(dep, f"centre: {dist / 1000:.2f} m" if dist else "centre: no reading", 30)
+            text(rgb, f"{fps:.1f} fps", 30)
+            if tilt.available:
+                tilt.service()
+                angle, status = tilt.state()
+                shown = f"{angle:+.1f}" if angle is not None else "?"
+                text(rgb, f"tilt: target {tilt.target:+d}  reported {shown} deg ({status})", 60)
+            if time.time() < led_msg_until:
+                text(rgb, led_msg, 90)
 
-            cv2.imshow("ChocTurret Kinect test (colour | depth)", np.hstack([rgb, dep]))
+            cv2.imshow(WINDOW, np.hstack([rgb, dep]))
 
             frames += 1
             if time.time() - t0 >= 1.0:
                 fps, frames, t0 = frames / (time.time() - t0), 0, time.time()
 
-            key = cv2.waitKey(1) & 0xFF
-            if key in (ord("q"), 27):
+            key = cv2.waitKeyEx(1)
+            if key == -1:
+                continue
+            ch = key & 0xFF
+            if ch in (ord("q"), 27):
                 break
-            if key == ord("s"):
+            if ch == ord("s"):
                 CAPTURES.mkdir(exist_ok=True)
                 stamp = time.strftime("%Y%m%d_%H%M%S")
                 cv2.imwrite(str(CAPTURES / f"kinect_{stamp}_rgb.png"), rgb)
                 np.save(CAPTURES / f"kinect_{stamp}_depth.npy", depth)
                 print("Saved snapshot", stamp, "to", CAPTURES)
+            if tilt.available:
+                new = None
+                if key in KEYS_UP or ch == ord("w"):
+                    new = tilt.target + TILT_STEP
+                elif key in KEYS_DOWN or ch == ord("z"):
+                    new = tilt.target - TILT_STEP
+                elif ch == ord("0"):
+                    new = 0
+                elif ch == ord("l"):
+                    led_msg, led_msg_until = f"LED: {tilt.next_led()}", time.time() + 2
+                if new is not None:
+                    tilt.set_target(new)
+                    cv2.setTrackbarPos("Tilt", WINDOW, tilt.target + TILT_LIMIT)
     finally:
+        if tilt.available:
+            tilt.lib.freenect_sync_set_tilt_degs(0, 0)
+            time.sleep(0.2)
         freenect.sync_stop()
         cv2.destroyAllWindows()
     return 0

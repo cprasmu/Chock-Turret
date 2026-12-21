@@ -20,7 +20,18 @@
    .venv/bin/python software/kinect/kinect_test.py
    ```
 
-   This shows colour and depth side by side, with the distance at the centre crosshair. `s` saves a snapshot to `captures/`, `q` quits.
+   This shows colour and depth side by side, with the distance at the centre crosshair.
+
+   | Control | Action |
+   |---|---|
+   | **Tilt** slider (top of window) | Set the tilt angle, −27° … +27° |
+   | ↑ / ↓ (or `w` / `z`) | Tilt up / down 2° |
+   | `0` | Level |
+   | `l` | Cycle the Kinect's LED colour |
+   | `s` | Save a snapshot to `captures/` |
+   | `q` / Esc | Quit (the Kinect returns to level) |
+
+   The colour view shows the target angle and the angle the Kinect reports from its own accelerometer.
 
 ## Known macOS quirks
 
