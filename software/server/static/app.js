@@ -228,6 +228,22 @@ $("overlay").addEventListener("click", (e) => {
   else send({ cmd: "target_point", u: Math.round(u), v: Math.round(v) });
 });
 
+// ------------------------------------------------------------------ theme (dark by default, remembered per browser)
+let T = {};
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+  T = { ink: v("--cv-ink"), text: v("--cv-text"), grid: v("--cv-grid"), grid2: v("--cv-grid2"), axis: v("--cv-axis"),
+        labelBg: v("--cv-label-bg"), fov: v("--cv-fov"), turret: v("--cv-turret"), dim: v("--cv-dim") };
+}
+function setTheme(name) {
+  document.documentElement.dataset.theme = name;
+  try { localStorage.setItem("chocturret-theme", name); } catch (e) { /* private mode etc.: just don't remember */ }
+  $("themeBtn").textContent = name === "dark" ? "LIGHT MODE" : "DARK MODE";
+  readTheme();
+}
+$("themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+setTheme(document.documentElement.dataset.theme || "dark");
+
 // ------------------------------------------------------------------ canvases
 function fitCanvas(c) {
   const dpr = window.devicePixelRatio || 1, r = c.getBoundingClientRect();
@@ -333,11 +349,11 @@ function drawRadar() {
   const P = (x, z) => [ox + x * sc, oy - z * sc];
   const half = (S.turret_geom.hfov / 2) * Math.PI / 180;
   // field of view wedge
-  g.fillStyle = "rgba(10,150,240,.07)";
+  g.fillStyle = T.fov;
   g.beginPath(); g.moveTo(ox, oy);
   g.arc(ox, oy, RADAR_RANGE * sc, -Math.PI / 2 - half, -Math.PI / 2 + half); g.closePath(); g.fill();
   // rings + spokes
-  g.strokeStyle = "#d6dbde"; g.lineWidth = 1; g.font = "11px ui-monospace, Menlo, monospace"; g.fillStyle = "#8a9399";
+  g.strokeStyle = T.grid; g.lineWidth = 1; g.font = "11px ui-monospace, Menlo, monospace"; g.fillStyle = T.text;
   for (let m = 1; m <= 4; m++) {
     g.beginPath(); g.arc(ox, oy, m * sc, Math.PI, 2 * Math.PI); g.stroke();
     g.fillText(`${m} m`, ox + 4, oy - m * sc - 3);
@@ -350,18 +366,18 @@ function drawRadar() {
   }
   g.setLineDash([]);
   // Kinect + turret
-  g.fillStyle = "#1b1e21"; g.fillRect(ox - 16, oy + 2, 32, 7);
+  g.fillStyle = T.ink; g.fillRect(ox - 16, oy + 2, 32, 7);
   const [tx, tz] = [S.turret_geom.pivot[0], S.turret_geom.pivot[2]];
   const [px, py] = P(tx, tz);
   const pan = (S.turret.pan || 0) * Math.PI / 180;
   // aim line from the turret
   if (S.aim) {
     const a = S.aim.pan * Math.PI / 180, len = (S.aim.horiz || 1) * sc;
-    g.strokeStyle = S.aim.ok ? "#ff8a00" : "#aab1b6"; g.lineWidth = 2.5; g.setLineDash([8, 5]);
+    g.strokeStyle = S.aim.ok ? "#ff8a00" : T.dim; g.lineWidth = 2.5; g.setLineDash([8, 5]);
     g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.sin(a) * len, py - Math.cos(a) * len); g.stroke(); g.setLineDash([]);
   }
   g.save(); g.translate(px, py); g.rotate(pan);
-  g.fillStyle = "#fff"; g.strokeStyle = "#1b1e21"; g.lineWidth = 1.5;
+  g.fillStyle = T.turret; g.strokeStyle = T.ink; g.lineWidth = 1.5;
   g.beginPath(); g.moveTo(0, -13); g.lineTo(8, 7); g.lineTo(-8, 7); g.closePath(); g.fill(); g.stroke();
   g.fillStyle = "#e5232b"; g.beginPath(); g.arc(0, -3, 2.5, 0, 7); g.fill();
   g.restore();
@@ -378,7 +394,10 @@ function drawRadar() {
     const isTarget = S.ctrl.target_pid === p.id || (S.aim && S.aim.pid === p.id);
     if (isTarget) { g.strokeStyle = S.ctrl.target_pid === p.id ? "#e5232b" : "#ff8a00"; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 14, 0, 7); g.stroke(); }
     g.fillStyle = col; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill();
-    label(g, `P${p.id}  ${p.dist.toFixed(2)} m  ${signed(p.bearing)}`, x + 14, y + 4, "rgba(255,255,255,.92)", "#1b1e21", 11);
+    const txt = `P${p.id}  ${p.dist.toFixed(2)} m  ${signed(p.bearing)}`;
+    g.font = "700 11px -apple-system, Segoe UI, sans-serif";
+    const lw = g.measureText(txt).width + 10;
+    label(g, txt, x + 14 + lw > W - 4 ? x - 14 - lw : x + 14, y + 4, T.labelBg, T.ink, 11);
   }
 }
 
@@ -392,43 +411,43 @@ function drawSide() {
   const sc = Math.min((W - pad.l - pad.r) / maxR, (H - pad.t - pad.b) / (maxH - minH));
   const P = (r, h) => [pad.l + r * sc, H - pad.b - (h - minH) * sc];
   // grid
-  g.strokeStyle = "#dfe3e5"; g.lineWidth = 1; g.fillStyle = "#8a9399"; g.font = "11px ui-monospace, Menlo, monospace";
+  g.strokeStyle = T.grid2; g.lineWidth = 1; g.fillStyle = T.text; g.font = "11px ui-monospace, Menlo, monospace";
   for (let r = 0; r <= maxR; r += 0.5) { const [x] = P(r, 0); g.beginPath(); g.moveTo(x, pad.t); g.lineTo(x, H - pad.b); g.stroke(); if (r % 1 === 0) g.fillText(`${r}`, x - 3, H - 8); }
   for (let h = Math.ceil(minH * 2) / 2; h <= maxH; h += 0.5) { const [, y] = P(0, h); g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke(); g.fillText(h.toFixed(1), 2, y + 4); }
   // Kinect lens height = 0 (desk level-ish)
   const [, y0] = P(0, 0);
-  g.strokeStyle = "#9aa3a9"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(pad.l, y0); g.lineTo(W - pad.r, y0); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = T.axis; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(pad.l, y0); g.lineTo(W - pad.r, y0); g.stroke(); g.setLineDash([]);
   g.fillText("Kinect lens height", pad.l + 4, y0 - 4);
   // turret
   const pivotH = S ? S.turret_geom.pivot[1] : 0.12;
   const [tx, ty] = P(0, pivotH);
-  g.fillStyle = "#1b1e21"; g.beginPath(); g.arc(tx, ty, 6, 0, 7); g.fill();
+  g.fillStyle = T.ink; g.beginPath(); g.arc(tx, ty, 6, 0, 7); g.fill();
   if (!a) {
-    g.fillStyle = "#8a9399"; g.font = "13px -apple-system, sans-serif";
+    g.fillStyle = T.text; g.font = "13px -apple-system, sans-serif";
     g.fillText("No target", W / 2 - 30, H / 2);
     return;
   }
   // barrel
   const th = (a.tilt || 0) * Math.PI / 180;
-  g.strokeStyle = "#1b1e21"; g.lineWidth = 5; g.lineCap = "round";
+  g.strokeStyle = T.ink; g.lineWidth = 5; g.lineCap = "round";
   g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx + Math.cos(th) * 0.1 * sc * 2.2, ty - Math.sin(th) * 0.1 * sc * 2.2); g.stroke();
   // path
   if (a.path && a.path.length > 1) {
-    g.strokeStyle = a.ok ? "#ff8a00" : "#aab1b6"; g.lineWidth = 3; g.lineCap = "round";
+    g.strokeStyle = a.ok ? "#ff8a00" : T.dim; g.lineWidth = 3; g.lineCap = "round";
     g.beginPath(); a.path.forEach(([r, h], i) => { const [x, y] = P(r, h); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
     // apex
     let ap = a.path.reduce((m, q) => (q[1] > m[1] ? q : m), a.path[0]);
     const [ax, ay] = P(ap[0], ap[1]);
     g.fillStyle = "#ff8a00"; g.beginPath(); g.arc(ax, ay, 3.5, 0, 7); g.fill();
-    g.fillStyle = "#6c737a"; g.fillText(`apex ${fmt(a.apex, 2)} m`, ax - 30, ay - 8);
+    g.fillStyle = T.text; g.fillText(`apex ${fmt(a.apex, 2)} m`, ax - 30, ay - 8);
   }
   // head at the target
   const [hx, hy] = P(a.horiz, a.height);
-  g.strokeStyle = "#1b1e21"; g.lineWidth = 2;
+  g.strokeStyle = T.ink; g.lineWidth = 2;
   g.beginPath(); g.arc(hx + 0.04 * sc, hy - 0.06 * sc, 0.11 * sc, 0, 7); g.stroke();
   g.fillStyle = "#e5232b"; g.beginPath(); g.arc(hx, hy, 4, 0, 7); g.fill();
   // info
-  g.fillStyle = "#1b1e21"; g.font = "600 12px -apple-system, sans-serif";
+  g.fillStyle = T.ink; g.font = "600 12px -apple-system, sans-serif";
   const lines = a.path && a.path.length
     ? [`tilt ${fmt(a.tilt)}°   speed ${fmt(a.speed, 2)} m/s`, `flight ${fmt(a.flight, 2)} s   arrives ${fmt(a.descent, 0)}° down`]
     : [`NO SHOT: ${a.reason}`];
