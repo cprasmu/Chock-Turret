@@ -22,7 +22,7 @@ The master list of parts available for the project. The design doc (`ChocTurret_
 | Item | Qty | Key specs | Status | Planned use | Notes |
 |---|---|---|---|---|---|
 | Microsoft Kinect V1 | 1 | RGB + depth, 640×480 @ 30 fps, ~0.8–4 m | on hand | Primary sensor: people, pose, mouth 3D position | Own 12 V power adapter (on hand) |
-| Logitech webcam: **Logi Webcam C920e** (reports itself so on macOS; earlier listed as C930) | 1 | USB, up to 1080p, ~78° diagonal field of view (the C930 would be ~90°) | on hand | Auxiliary / fused view in web UI | Mount in line above/below the Kinect RGB lens. Scripts find it by name ("logi") |
+| Logitech webcam: **Logi Webcam C920e** (reports itself so on macOS; earlier listed as C930) | 1 | USB, up to 1080p, ~78° diagonal field of view (the C930 would be ~90°) | on hand | Auxiliary / fused view in web UI | Mount in line above/below the Kinect RGB lens. Scripts find it by name ("logi"). **On macOS via OpenCV it only delivers frames at 640×480** (default and 1280×720: light on, no frames). Higher resolution would need a different capture route (TBC) |
 | FC-51 IR proximity sensor | 1 | Reflective IR, digital out, trimmer range | on hand | Ball-present sensor in breech | Test on real Maltesers (dark chocolate) |
 | PAT9125EL optical tracking sensor | 1 | Laser optical flow, I²C, max ~30 in/s (~0.76 m/s) | optional | Pan/tilt missed-step check, or feed jam detection | From a Prusa filament sensor |
 | Micro switches | 2 | | on hand | Homing: pan + tilt | |

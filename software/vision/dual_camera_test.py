@@ -46,7 +46,7 @@ except ImportError:
 REPO = Path(__file__).resolve().parents[2]
 CAPTURES = REPO / "captures"
 WINDOW = "ChocTurret cameras (Kinect | webcam)"
-WEBCAM_W, WEBCAM_H = 1280, 720   # ask the C930 for 720p (it can do 1080p, but 720p is faster)
+WEBCAM_W, WEBCAM_H = 1280, 720   # fallback size; see SIZE_ATTEMPTS
 MAX_CAM_INDEX = 5
 DEFAULT_NAME = r"logi|c9[23]0"  # matches "Logitech ...", "Logi ...", "C920e", "C930e" (case-insensitive)
 
@@ -71,10 +71,11 @@ def avf_cameras():
     return [(str(d.localizedName()), str(d.uniqueID())) for d in devs]
 
 
-# Resolution attempts, in order. None = don't touch the camera's own default. Asking for a
-# size makes OpenCV restart the camera session on macOS, which some Logitech webcams don't
-# survive (light on, no frames), so the camera default is tried first.
-SIZE_ATTEMPTS = [None, (WEBCAM_W, WEBCAM_H), (640, 480)]
+# Resolution attempts, in order (None = the camera's own default).
+# On Peter's Mac the Logi C920e only delivers frames through OpenCV at 640x480 (its default
+# and 1280x720 give "light on, no frames", probably formats OpenCV's macOS backend can't
+# decode), so 640x480 goes first. It also matches the Kinect's 640x480 colour image.
+SIZE_ATTEMPTS = [(640, 480), None, (WEBCAM_W, WEBCAM_H)]
 
 
 def _try_open(index, size, wait_s):
