@@ -37,3 +37,7 @@ recordings/
 
 # 3D printing: sliced output (keep source CAD/STL/3MF in repo)
 *.gcode
+
+# Kinect / local builds and captures
+software/kinect/third_party/
+captures/
