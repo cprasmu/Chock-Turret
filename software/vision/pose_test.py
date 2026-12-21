@@ -6,8 +6,11 @@ For everyone in view it shows:
   - the mouth position, with its distance and 3D position from the Kinect depth
   - WAVE when that person waves their LEFT hand (wrist above shoulder, swinging side to side)
   - CANCEL when they hold both hands above their head
+  - a top-down "radar" panel: where each person stands relative to the Kinect,
+    with their angle from the centre line and distance
 
 Keys (video window focused):
+    r         toggle the radar panel
     d         toggle the small depth view
     s         save a snapshot to <repo>/captures/
     q / Esc   quit
@@ -70,6 +73,13 @@ BANNER_S = 1.5           # how long WAVE / CANCEL stay on screen
 
 COLOURS = [(0, 200, 255), (255, 160, 0), (180, 0, 255), (0, 220, 120)]
 
+# Radar (top-down) view
+KINECT_HFOV_DEG = 57.0   # Kinect depth camera's horizontal field of view (approx.)
+RADAR_SIZE = 480         # panel is RADAR_SIZE x RADAR_SIZE pixels (same height as the camera image)
+RADAR_RANGE_M = 4.5      # distance shown from the Kinect to the top of the panel
+SMOOTH = 0.35            # position smoothing: 0 = raw (jittery), closer to 1 = smoother but laggier
+TRAIL_S = 2.0            # seconds of movement trail on the radar
+
 
 def _stop_cleanly(signum, frame):
     """VS Code's stop button and `kill` send SIGTERM; turn it into a normal exit so
@@ -113,6 +123,16 @@ def to_3d(u, v, z_mm):
     return (u - CX) * z / FX, (v - CY) * z / FY, z
 
 
+def bearing_deg(x, z):
+    """Angle left/right of the Kinect's centre line (+ = right, as seen from the Kinect)."""
+    return math.degrees(math.atan2(x, z))
+
+
+def elevation_deg(y, z):
+    """Angle above (+) / below (-) the Kinect's centre line (camera y points down)."""
+    return math.degrees(math.atan2(-y, z))
+
+
 def count_reversals(xs, amp):
     """Count direction changes in xs, ignoring wiggles smaller than amp."""
     direction, ext, rev = 0, xs[0], 0
@@ -147,6 +167,19 @@ class Person:
         self.wave_until = 0.0
         self.cancel_until = 0.0
         self.mouth = None             # (u, v, z_mm or None)
+        self.pos = None               # smoothed 3D position in metres (x right, y down, z forward)
+        self.pos_src = None           # "mouth" or "chest" (fallback when the mouth has no depth)
+        self.trail = deque()          # (time, x, z) for the radar trail
+
+    def update_position(self, xyz, src, now):
+        if self.pos is None:
+            self.pos = xyz
+        else:
+            self.pos = tuple(SMOOTH * a + (1 - SMOOTH) * b for a, b in zip(self.pos, xyz))
+        self.pos_src = src
+        self.trail.append((now, self.pos[0], self.pos[2]))
+        while self.trail and now - self.trail[0][0] > TRAIL_S:
+            self.trail.popleft()
 
     def update_gestures(self, now):
         lm = self.lm
@@ -239,6 +272,84 @@ def draw_person(img, p, now):
         text(img, f"P{p.id} WAVE!", (w // 2 - 90, 60), 1.2, (0, 255, 0), 3)
 
 
+def label_box(img, msg, org, scale, colour, anchor_left=True):
+    """Text on a dark box; org is the left (or right, if anchor_left=False) end of the baseline."""
+    (tw, th), base = cv2.getTextSize(msg, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
+    x, y = org if anchor_left else (org[0] - tw, org[1])
+    cv2.rectangle(img, (x - 3, y - th - 3), (x + tw + 3, y + base + 1), (15, 15, 15), -1)
+    cv2.putText(img, msg, (x, y), cv2.FONT_HERSHEY_SIMPLEX, scale, colour, 1, cv2.LINE_AA)
+    return tw
+
+
+def draw_radar(people, now):
+    """Top-down view: the Kinect at the bottom centre, looking up the panel."""
+    S = RADAR_SIZE
+    img = np.full((S, S, 3), 28, np.uint8)
+    scale = (S - 60) / RADAR_RANGE_M                      # pixels per metre
+    ox, oy = S // 2, S - 30                                # Kinect position on the panel
+
+    def to_px(x, z):
+        return int(round(ox + x * scale)), int(round(oy - z * scale))
+
+    # field of view wedge
+    half = math.radians(KINECT_HFOV_DEG / 2)
+    far = RADAR_RANGE_M / math.cos(half)
+    wedge = np.array([(ox, oy), to_px(-far * math.sin(half), far * math.cos(half)),
+                      to_px(far * math.sin(half), far * math.cos(half))], np.int32)
+    overlay = img.copy()
+    cv2.fillPoly(overlay, [wedge], (60, 55, 35))
+    cv2.addWeighted(overlay, 0.6, img, 0.4, 0, img)
+    for sgn in (-1, 1):
+        cv2.line(img, (ox, oy), to_px(sgn * far * math.sin(half), far * math.cos(half)), (0, 170, 220), 1, cv2.LINE_AA)
+
+    # angle spokes every 15 degrees, centre line brighter
+    for a in range(-45, 46, 15):
+        ar = math.radians(a)
+        end = to_px(RADAR_RANGE_M * math.sin(ar), RADAR_RANGE_M * math.cos(ar))
+        cv2.line(img, (ox, oy), end, (110, 110, 110) if a == 0 else (60, 60, 60), 1, cv2.LINE_AA)
+        if a:
+            lab = to_px((RADAR_RANGE_M - 0.55) * math.sin(ar), (RADAR_RANGE_M - 0.55) * math.cos(ar))
+            cv2.putText(img, f"{a:+d}", (lab[0] - 12, lab[1]), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (150, 150, 150), 1, cv2.LINE_AA)
+    # range rings
+    for r in range(1, int(RADAR_RANGE_M) + 1):
+        rp = int(r * scale)
+        cv2.ellipse(img, (ox, oy), (rp, rp), 0, 180, 360, (75, 75, 75), 1, cv2.LINE_AA)
+        cv2.putText(img, f"{r} m", (ox + 4, oy - rp - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (150, 150, 150), 1, cv2.LINE_AA)
+
+    # the Kinect
+    cv2.rectangle(img, (ox - 18, oy), (ox + 18, oy + 8), (200, 200, 200), -1)
+    cv2.putText(img, "Kinect", (ox - 22, oy + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1, cv2.LINE_AA)
+
+    # people
+    for p in people:
+        if p.pos is None:
+            continue
+        col = COLOURS[(p.id - 1) % len(COLOURS)]
+        pts = [to_px(x, z) for _, x, z in p.trail]
+        if len(pts) > 1:
+            cv2.polylines(img, [np.array(pts, np.int32)], False, tuple(c // 2 for c in col), 2, cv2.LINE_AA)
+        x, _, z = p.pos
+        pt = to_px(x, z)
+        cv2.line(img, (ox, oy), pt, tuple(c // 2 for c in col), 1, cv2.LINE_AA)
+        cv2.circle(img, pt, 9, col, -1, cv2.LINE_AA)
+        if now < p.wave_until:
+            cv2.circle(img, pt, 16, (0, 255, 0), 2, cv2.LINE_AA)
+        elif now < p.cancel_until:
+            cv2.circle(img, pt, 16, (0, 0, 255), 2, cv2.LINE_AA)
+        label = f"P{p.id}  {bearing_deg(x, z):+.1f} deg  {math.hypot(x, z):.2f} m"
+        (tw, _), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        if pt[0] + 16 + tw < S - 4:
+            label_box(img, label, (pt[0] + 16, pt[1] + 5), 0.5, col)
+        else:
+            label_box(img, label, (pt[0] - 16, pt[1] + 5), 0.5, col, anchor_left=False)
+
+    cv2.rectangle(img, (0, 0), (S, 48), (15, 15, 15), -1)
+    cv2.putText(img, "Top-down view (from above)", (10, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(img, "angle: + = right of centre line, as seen from the Kinect", (10, 40),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.42, (190, 190, 190), 1, cv2.LINE_AA)
+    return img
+
+
 def colourise(depth_mm):
     valid = depth_mm > 0
     scaled = np.clip((depth_mm.astype(np.float32) - 500) / 3500, 0, 1)
@@ -260,11 +371,12 @@ def main():
     )
     tracker = Tracker()
     show_depth = True
+    show_radar = True
     last_ts = -1
     frames, t0, fps, infer_ms = 0, time.time(), 0.0, 0.0
 
     print("Starting. Stand 1.5-3.5 m from the Kinect. Wave your LEFT hand above your shoulder; "
-          "both hands above your head = cancel. Keys: d depth view, s snapshot, q quit.")
+          "both hands above your head = cancel. Keys: r radar, d depth view, s snapshot, q quit.")
     with mp.tasks.vision.PoseLandmarker.create_from_options(opts) as landmarker:
         try:
             while True:
@@ -289,16 +401,28 @@ def main():
                 for p in people:
                     lm = p.lm
                     p.mouth = None
+                    target = None
                     if visible(lm, MOUTH_L, MOUTH_R):
                         u = int((lm[MOUTH_L].x + lm[MOUTH_R].x) / 2 * w)
                         vv = int((lm[MOUTH_L].y + lm[MOUTH_R].y) / 2 * h)
                         z = depth_at(depth_mm, u, vv)
                         p.mouth = (u, vv, z)
                         if z:
-                            x3, y3, z3 = to_3d(u, vv, z)
-                            lines.append(f"P{p.id} mouth: {z3:.2f} m away  (x {x3:+.2f}, y {y3:+.2f} m)")
-                        else:
-                            lines.append(f"P{p.id} mouth: no depth reading")
+                            target = (u, vv, z, "mouth")
+                    if target is None and visible(lm, SH_L, SH_R):
+                        # fallback: chest (shoulder centre), e.g. when facing away
+                        u = int((lm[SH_L].x + lm[SH_R].x) / 2 * w)
+                        vv = int((lm[SH_L].y + lm[SH_R].y) / 2 * h)
+                        z = depth_at(depth_mm, u, vv, half=5)
+                        if z:
+                            target = (u, vv, z, "chest")
+                    if target:
+                        p.update_position(to_3d(*target[:3]), target[3], now)
+                        x3, y3, z3 = p.pos
+                        lines.append(f"P{p.id} {p.pos_src}: {math.hypot(x3, z3):.2f} m, "
+                                     f"bearing {bearing_deg(x3, z3):+.1f} deg, elevation {elevation_deg(y3, z3):+.1f} deg")
+                    else:
+                        lines.append(f"P{p.id}: no depth reading")
                     draw_person(img, p, now)
 
                 if show_depth:
@@ -308,6 +432,8 @@ def main():
                 for i, line in enumerate(lines):
                     text(img, line, (10, h - 15 - 22 * (len(lines) - 1 - i)), 0.55)
 
+                if show_radar:
+                    img = np.hstack([img, draw_radar(people, now)])
                 cv2.imshow(WINDOW, img)
                 frames += 1
                 if time.time() - t0 >= 1.0:
@@ -318,6 +444,8 @@ def main():
                     break
                 if key == ord("d"):
                     show_depth = not show_depth
+                if key == ord("r"):
+                    show_radar = not show_radar
                 if key == ord("s"):
                     CAPTURES.mkdir(exist_ok=True)
                     stamp = time.strftime("%Y%m%d_%H%M%S")
