@@ -11,7 +11,11 @@ Keys (video window focused):
     s         save a snapshot of both views to <repo>/captures/
     q / Esc   quit
 
-Run:  .venv/bin/python software/vision/dual_camera_test.py [--cam N]
+Run:  .venv/bin/python software/vision/dual_camera_test.py [--name PATTERN] [--cam N]
+
+By default it looks for a camera whose name contains "logi" or "c930" (case-insensitive),
+using macOS's camera list (needs pyobjc-framework-AVFoundation, installed by
+setup_vision.sh), and skips any camera that only delivers black frames.
 
 macOS asks for camera permission the first time (for Terminal or VS Code).
 If the webcam view stays black, allow it in System Settings > Privacy & Security > Camera
@@ -19,6 +23,7 @@ and run again.
 """
 
 import argparse
+import re
 import signal
 import sys
 import time
@@ -37,6 +42,7 @@ CAPTURES = REPO / "captures"
 WINDOW = "ChocTurret cameras (Kinect | C930)"
 WEBCAM_W, WEBCAM_H = 1280, 720   # ask the C930 for 720p (it can do 1080p, but 720p is faster)
 MAX_CAM_INDEX = 5
+DEFAULT_NAME = r"logi|c930"     # matches "Logitech ...", "Logi ...", "C930e" (case-insensitive)
 
 
 def _stop_cleanly(signum, frame):
@@ -47,26 +53,66 @@ def _stop_cleanly(signum, frame):
 signal.signal(signal.SIGTERM, _stop_cleanly)
 
 
-def open_webcam(index):
+def avf_cameras():
+    """Camera names from macOS (AVFoundation), or None if unavailable."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        import AVFoundation  # from pyobjc-framework-AVFoundation
+    except ImportError:
+        return None
+    devs = AVFoundation.AVCaptureDevice.devicesWithMediaType_(AVFoundation.AVMediaTypeVideo) or []
+    return [(str(d.localizedName()), str(d.uniqueID())) for d in devs]
+
+
+def open_webcam(index, frames=30):
+    """Open a camera index; return it only if it delivers a non-black picture."""
     backend = cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_ANY
     cap = cv2.VideoCapture(index, backend)
     if not cap.isOpened():
         return None
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, WEBCAM_W)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, WEBCAM_H)
-    ok, frame = cap.read()
-    if not ok or frame is None:
-        cap.release()
-        return None
-    return cap
+    for _ in range(frames):  # webcams often send a few black frames while starting up
+        ok, frame = cap.read()
+        if ok and frame is not None and frame.size and frame.mean() > 2:
+            return cap
+    cap.release()
+    return None
 
 
-def find_webcam(start):
-    for i in list(range(start, MAX_CAM_INDEX)) + list(range(0, start)):
+def candidate_indices(pattern):
+    """Index order to try: cameras whose name matches first, then the rest."""
+    cams = avf_cameras()
+    order = []
+    if cams:
+        rx = re.compile(pattern, re.IGNORECASE)
+        print("Cameras macOS reports:", ", ".join(n for n, _ in cams))
+        # OpenCV numbers cameras in macOS's list order (some builds sort by ID), so try both.
+        for listing in (cams, sorted(cams, key=lambda c: c[1])):
+            for i, (name, _) in enumerate(listing):
+                if rx.search(name) and i not in order:
+                    order.append(i)
+        if not order:
+            print(f"No camera name matches '{pattern}'; trying every camera.")
+    else:
+        print("(Camera names unavailable: run software/vision/setup_vision.sh to install "
+              "pyobjc-framework-AVFoundation. Trying every camera.)")
+    return order + [i for i in range(MAX_CAM_INDEX) if i not in order], cams
+
+
+def find_webcam(pattern, first=None, skip=()):
+    order, cams = candidate_indices(pattern)
+    if first is not None:
+        order = [first] + [i for i in order if i != first]
+    for i in order:
+        if i in skip:
+            continue
         cap = open_webcam(i)
         if cap is not None:
-            return i, cap
-    return None, None
+            name = cams[i][0] if cams and i < len(cams) else "camera"
+            return i, cap, name
+    return None, None, None
 
 
 def text(img, msg, org, scale=0.6, colour=(255, 255, 255)):
@@ -94,19 +140,22 @@ class Rate:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cam", type=int, default=0, help="webcam index to try first (default 0)")
+    ap.add_argument("--name", default=DEFAULT_NAME,
+                    help="regex for the webcam name (default: logi|c930, case-insensitive)")
+    ap.add_argument("--cam", type=int, default=None, help="webcam index to try first")
     args = ap.parse_args()
 
     if freenect.sync_get_video() is None:
         print("No frames from the Kinect: check power/USB (see software/kinect/README.md).")
         return 1
 
-    cam_index, cap = find_webcam(args.cam)
+    cam_index, cap, cam_name = find_webcam(args.name, args.cam)
     if cap is None:
-        print("No webcam found. Check the C930 is plugged in and that Terminal / VS Code "
-              "has camera permission (System Settings > Privacy & Security > Camera).")
+        print("No webcam delivered a picture. Check the C930 is plugged in, that no other app "
+              "(FaceTime, Photo Booth) is using it, and that VS Code / Terminal has camera "
+              "permission. Then run software/vision/camera_probe.py and paste its output.")
     else:
-        print(f"Webcam index {cam_index}: "
+        print(f"Using webcam index {cam_index} ({cam_name}): "
               f"{int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))}. "
               "Press c if this is the wrong camera.")
 
@@ -128,7 +177,7 @@ def main():
                     w_rate.tick()
                     wh, ww = web.shape[:2]
                     web_small = cv2.resize(web, (int(ww * kh / wh), kh))
-                    web_label = f"C930 (cam {cam_index}) {ww}x{wh}  {w_rate.fps:.0f} fps"
+                    web_label = f"{cam_name} (cam {cam_index}) {ww}x{wh}  {w_rate.fps:.0f} fps"
                 else:
                     web_small = np.zeros((kh, int(kh * 16 / 9), 3), np.uint8)
                     web_label = f"cam {cam_index}: no frame"
@@ -152,8 +201,11 @@ def main():
             if key == ord("c"):
                 if cap is not None:
                     cap.release()
-                cam_index, cap = find_webcam((cam_index or 0) + 1 if cam_index is not None else 0)
-                print("Switched to webcam index", cam_index)
+                tried = {cam_index} if cam_index is not None else set()
+                cam_index, cap, cam_name = find_webcam(args.name, skip=tried)
+                if cap is None:  # nothing else works: go back to the previous one
+                    cam_index, cap, cam_name = find_webcam(args.name)
+                print("Using webcam index", cam_index, cam_name)
             if key == ord("s"):
                 CAPTURES.mkdir(exist_ok=True)
                 stamp = time.strftime("%Y%m%d_%H%M%S")

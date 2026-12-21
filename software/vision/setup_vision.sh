@@ -16,6 +16,11 @@ fi
 echo "==> Installing MediaPipe into .venv"
 "$PY" -m pip install --upgrade mediapipe
 
+if [ "$(uname)" = "Darwin" ]; then
+  echo "==> Installing pyobjc-framework-AVFoundation (lets scripts find cameras by name)"
+  "$PY" -m pip install --upgrade pyobjc-framework-AVFoundation
+fi
+
 # MediaPipe may pull in opencv-contrib-python alongside our opencv-python.
 # Two OpenCV packages in one environment overwrite each other's files, so keep only one.
 if "$PY" -m pip show opencv-contrib-python >/dev/null 2>&1; then
