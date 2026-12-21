@@ -46,6 +46,14 @@ CAPTURES = REPO / "captures"
 LOGS = REPO / "logs"
 JPEG_QUALITY = 80
 KEEP_LM = (0, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 23, 24)    # landmarks the UI draws
+START_TIMEOUT_S = 25          # start_kinect may USB-reset and retry, which takes ~10 s when it works
+FRAME_TIMEOUT_S = 4           # no frame for this long while running = the Kinect has stopped
+STUCK_MSG = ("The Kinect isn't responding (it's stuck). Click SHUT DOWN, unplug the Kinect's 12 V power "
+             "AND its USB for ~30 s, plug them back in, then start the server again.")
+
+
+class KinectStuck(RuntimeError):
+    pass
 
 
 def _round(v, n=3):
@@ -110,11 +118,24 @@ class KinectSource:
         self.last_ts = -1
         self.infer_ms = 0.0
         self.tilt = None
+        self.stuck = False
 
-    def open(self):
+    def open(self, status=print):
         from kinect_reset import start_kinect
-        if not start_kinect(self.freenect):
+        status("opening the Kinect: waiting for its first frame")
+        # libfreenect can wait forever for a frame from a stuck Kinect, so start it on a helper
+        # thread and give up after START_TIMEOUT_S instead of hanging the whole server.
+        result = {}
+        t = threading.Thread(target=lambda: result.setdefault("ok", start_kinect(self.freenect)),
+                             name="kinect-start", daemon=True)
+        t.start()
+        t.join(START_TIMEOUT_S)
+        if t.is_alive():
+            self.stuck = True
+            raise KinectStuck(STUCK_MSG)
+        if not result.get("ok"):
             return False
+        status("Kinect OK: loading the pose model")
         model = pt.ensure_model()
         opts = self.mp.tasks.vision.PoseLandmarkerOptions(
             base_options=self.mp.tasks.BaseOptions(model_asset_path=str(model)),
@@ -122,6 +143,7 @@ class KinectSource:
             num_poses=pt.MAX_PEOPLE, min_pose_detection_confidence=0.5,
             min_pose_presence_confidence=0.5, min_tracking_confidence=0.5)
         self.landmarker = self.mp.tasks.vision.PoseLandmarker.create_from_options(opts)
+        status("pose model loaded: starting")
         if kinect_test is not None:
             self.tilt = kinect_test.Tilt()
         else:
@@ -143,12 +165,22 @@ class KinectSource:
 
     def close(self):
         from kinect_reset import release_kinect
-        if self.tilt is not None and self.tilt.available:
-            self.tilt.lib.freenect_sync_set_tilt_degs(0, 0)
-            time.sleep(0.2)
         if self.landmarker is not None:
             self.landmarker.close()
-        release_kinect(self.freenect)
+        if self.stuck:
+            print("Kinect is stuck: not waiting for it to stop. Unplug its 12 V power and USB for ~30 s.")
+            return
+
+        def release():
+            if self.tilt is not None and self.tilt.available:
+                self.tilt.lib.freenect_sync_set_tilt_degs(0, 0)
+                time.sleep(0.2)
+            release_kinect(self.freenect)
+        t = threading.Thread(target=release, name="kinect-release", daemon=True)
+        t.start()
+        t.join(8.0)                      # a dead Kinect can block here too: don't hang the shutdown
+        if t.is_alive():
+            print("The Kinect didn't release (it's stuck). Unplug its 12 V power and USB for ~30 s.")
 
 
 class SimSource:
@@ -161,7 +193,7 @@ class SimSource:
         self.infer_ms = 0.0
         self.tilt = None
 
-    def open(self):
+    def open(self, status=print):
         return True
 
     def read(self):
@@ -192,6 +224,7 @@ class Engine:
         self.fps, self._frames, self._t_fps = 0.0, 0, time.time()
         self._last_bgr = self._last_depth = None
         self._people = []
+        self.last_frame_t = None
 
     # ------------------------------------------------------------ lifecycle
     def start(self):
@@ -202,14 +235,28 @@ class Engine:
         self._stop.set()
         self.webcam.stop()
         if self._thread:
-            self._thread.join(timeout=10)
+            self._thread.join(timeout=12)
+            if self._thread.is_alive():
+                print("Engine thread didn't stop (the Kinect is probably stuck); exiting anyway.")
+                if self.source.name == "kinect":
+                    self.source.stuck = True
 
     def command(self, cmd):
         self.cmds.put(cmd)
 
     def snapshot(self):
         with self.lock:
-            return dict(self.state)
+            st = dict(self.state)
+        # The engine thread can block inside libfreenect if the Kinect dies, so it can't report
+        # that itself: notice it here instead.
+        if (self.source.name == "kinect" and self.last_frame_t is not None
+                and time.time() - self.last_frame_t > FRAME_TIMEOUT_S and not self._stop.is_set()):
+            st["status"] = "The Kinect stopped sending frames. " + STUCK_MSG.split(". ", 1)[1]
+        return st
+
+    def _step(self, status):
+        print("Engine:", status, flush=True)
+        self._set_status(status)
 
     def _set_status(self, status):
         with self.lock:
@@ -217,9 +264,19 @@ class Engine:
 
     def _run(self):
         try:
-            self._set_status("opening the Kinect" if self.source.name == "kinect" else "starting simulation")
-            while not self._stop.is_set() and not self.source.open():
-                self._set_status("no Kinect: check its 12 V power and USB (retrying)")
+            self._set_status("starting simulation" if self.source.name == "sim" else "starting")
+            while not self._stop.is_set():
+                try:
+                    if self.source.open(self._step):
+                        break
+                    self._step("no Kinect: check its 12 V power and USB (retrying every 3 s)")
+                except KinectStuck as e:
+                    self._step(str(e))
+                    self._stop.wait()          # nothing more we can do until it's unplugged
+                    return
+                except Exception as e:      # show start-up errors on the page, not just in the terminal
+                    traceback.print_exc()
+                    self._step(f"start-up error: {type(e).__name__}: {e} (retrying every 3 s; details in the terminal)")
                 self._stop.wait(3.0)
             fails = 0
             while not self._stop.is_set():
@@ -243,7 +300,8 @@ class Engine:
             try:
                 self.source.close()
             finally:
-                print("Engine stopped; Kinect released." if self.source.name == "kinect" else "Engine stopped.")
+                released = self.source.name == "kinect" and not getattr(self.source, "stuck", False)
+                print("Engine stopped; Kinect released." if released else "Engine stopped.")
 
     # ------------------------------------------------------------ commands
     def _apply_commands(self, depth_mm):
@@ -356,6 +414,7 @@ class Engine:
     # ------------------------------------------------------------ per frame
     def _process(self, rgb, depth_mm, poses):
         now = time.time()
+        self.last_frame_t = now
         self._apply_commands(depth_mm)
         people = self.tracker.update(poses, now, depth_mm)
         h, w = rgb.shape[:2]
