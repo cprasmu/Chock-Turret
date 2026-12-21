@@ -8,9 +8,13 @@ For everyone in view it shows:
   - CANCEL when they hold both hands above their head
   - a top-down "radar" panel: where each person stands relative to the Kinect,
     with their angle from the centre line and distance
+  - AIMING: picks a target (whoever waved in the last few seconds, else the nearest person),
+    solves the shot (software/ballistics) and shows the turret's aim line on the radar plus a
+    side view of the predicted arc into the mouth, with pan, tilt and launch speed
 
 Keys (video window focused):
     r         toggle the radar panel
+    t         toggle the trajectory side view
     d         toggle the small depth view
     s         save a snapshot to <repo>/captures/
     q / Esc   quit
@@ -40,6 +44,8 @@ except ImportError:
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+sys.path.insert(0, str(HERE.parent / "ballistics"))
+import ballistics  # noqa: E402  (software/ballistics/ballistics.py)
 CAPTURES = REPO / "captures"
 MODELS = HERE / "models"
 MODEL_NAME = "full"  # lite = fastest, full = balanced, heavy = most accurate
@@ -79,6 +85,11 @@ RADAR_SIZE = 480         # panel is RADAR_SIZE x RADAR_SIZE pixels (same height 
 RADAR_RANGE_M = 4.5      # distance shown from the Kinect to the top of the panel
 SMOOTH = 0.35            # position smoothing: 0 = raw (jittery), closer to 1 = smoother but laggier
 TRAIL_S = 2.0            # seconds of movement trail on the radar
+
+# Aiming
+TURRET = ballistics.Turret()  # turret position relative to the Kinect + limits (edit in ballistics.py)
+AIM_INTERVAL_S = 0.15         # re-solve the shot at most this often (~7 times a second)
+TARGET_LOCK_S = 5.0           # after a wave, keep aiming at that person this long
 
 
 def _stop_cleanly(signum, frame):
@@ -165,6 +176,7 @@ class Person:
         self.wrist = deque()          # (time, left-wrist x in shoulder widths)
         self.hands_up_since = None
         self.wave_until = 0.0
+        self.waved_at = -1e9
         self.cancel_until = 0.0
         self.mouth = None             # (u, v, z_mm or None)
         self.pos = None               # smoothed 3D position in metres (x right, y down, z forward)
@@ -191,6 +203,7 @@ class Person:
                 self.wrist.popleft()
             if len(self.wrist) >= 4 and count_reversals([x for _, x in self.wrist], WAVE_AMPLITUDE) >= WAVE_REVERSALS:
                 self.wave_until = now + BANNER_S
+                self.waved_at = now
                 self.wrist.clear()
         else:
             self.wrist.clear()
@@ -272,6 +285,34 @@ def draw_person(img, p, now):
         text(img, f"P{p.id} WAVE!", (w // 2 - 90, 60), 1.2, (0, 255, 0), 3)
 
 
+def choose_target(people, now):
+    """Whoever waved most recently (within TARGET_LOCK_S), else the nearest person."""
+    located = [p for p in people if p.pos is not None]
+    if not located:
+        return None, ""
+    waved = [p for p in located if now - p.waved_at <= TARGET_LOCK_S]
+    if waved:
+        return max(waved, key=lambda p: p.waved_at), "waved"
+    return min(located, key=lambda p: math.hypot(p.pos[0], p.pos[2])), "nearest"
+
+
+class Aim:
+    """Current target + firing solution, re-solved at most every AIM_INTERVAL_S."""
+
+    def __init__(self):
+        self.pid, self.why, self.sol, self.t = None, "", None, 0.0
+
+    def update(self, people, now):
+        p, why = choose_target(people, now)
+        if p is None:
+            self.pid, self.sol = None, None
+            return
+        if p.id != self.pid or now - self.t >= AIM_INTERVAL_S:
+            world = ballistics.camera_to_world(p.pos, TURRET.kinect_tilt_deg)
+            self.sol = ballistics.solve(world, TURRET)
+            self.pid, self.why, self.t = p.id, why, now
+
+
 def label_box(img, msg, org, scale, colour, anchor_left=True):
     """Text on a dark box; org is the left (or right, if anchor_left=False) end of the baseline."""
     (tw, th), base = cv2.getTextSize(msg, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
@@ -281,7 +322,7 @@ def label_box(img, msg, org, scale, colour, anchor_left=True):
     return tw
 
 
-def draw_radar(people, now):
+def draw_radar(people, now, aim=None):
     """Top-down view: the Kinect at the bottom centre, looking up the panel."""
     S = RADAR_SIZE
     img = np.full((S, S, 3), 28, np.uint8)
@@ -320,6 +361,16 @@ def draw_radar(people, now):
     cv2.rectangle(img, (ox - 18, oy), (ox + 18, oy + 8), (200, 200, 200), -1)
     cv2.putText(img, "Kinect", (ox - 22, oy + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1, cv2.LINE_AA)
 
+    # the turret and its aim line (drawn under the people)
+    tx, _, tz = TURRET.pivot
+    tp = to_px(tx, tz)
+    cv2.drawMarker(img, tp, (255, 255, 255), cv2.MARKER_TRIANGLE_UP, 14, 2, cv2.LINE_AA)
+    target = next((p for p in people if aim and p.id == aim.pid and p.pos is not None), None)
+    if target is not None and aim.sol is not None:
+        col = (0, 255, 0) if aim.sol.ok else (0, 165, 255)
+        cv2.line(img, tp, to_px(target.pos[0], target.pos[2]), col, 2, cv2.LINE_AA)
+        label_box(img, f"turret pan {aim.sol.pan_deg:+.1f} deg", (tp[0] + 12, tp[1] - 8), 0.45, col)
+
     # people
     for p in people:
         if p.pos is None:
@@ -350,6 +401,71 @@ def draw_radar(people, now):
     return img
 
 
+def draw_side_view(aim, people):
+    """Side view in the vertical plane from the turret towards the target: the predicted arc."""
+    S = RADAR_SIZE
+    img = np.full((S, S, 3), 28, np.uint8)
+    left, bottom = 45, S - 35
+    scale = (S - left - 20) / 4.5                     # pixels per metre (4.5 m across)
+    h_min = -0.6                                       # lowest height shown (m, relative to the Kinect)
+
+    def to_px(r, h):
+        return int(round(left + r * scale)), int(round(bottom - (h - h_min) * scale))
+
+    # grid
+    for r in range(0, 5):
+        x, _ = to_px(r, 0)
+        cv2.line(img, (x, 50), (x, bottom), (55, 55, 55), 1)
+        cv2.putText(img, f"{r} m", (x - 10, bottom + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (150, 150, 150), 1, cv2.LINE_AA)
+    for hh in np.arange(-0.5, 3.6, 0.5):
+        _, y = to_px(0, hh)
+        if 50 < y <= bottom:
+            cv2.line(img, (left, y), (S - 15, y), (75, 75, 75) if hh == 0 else (45, 45, 45), 1)
+            cv2.putText(img, f"{hh:+.1f}", (4, y + 4), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (150, 150, 150), 1, cv2.LINE_AA)
+    _, yk = to_px(0, 0)
+    cv2.putText(img, "Kinect height", (S - 110, yk - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (150, 150, 150), 1, cv2.LINE_AA)
+
+    # turret pivot + barrel
+    piv = to_px(0, TURRET.pivot[1])
+    cv2.circle(img, piv, 6, (255, 255, 255), -1, cv2.LINE_AA)
+
+    sol = aim.sol if aim else None
+    target = next((p for p in people if aim and p.id == aim.pid), None)
+    cv2.rectangle(img, (0, 0), (S, 48), (15, 15, 15), -1)
+    cv2.putText(img, "Side view: predicted shot", (10, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
+    if sol is None or target is None:
+        cv2.putText(img, "no target", (10, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (190, 190, 190), 1, cv2.LINE_AA)
+        return img
+    col = COLOURS[(target.id - 1) % len(COLOURS)]
+    cv2.putText(img, f"aiming at P{target.id} ({aim.why})", (10, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.42, col, 1, cv2.LINE_AA)
+
+    th = math.radians(sol.tilt_deg) if sol.path else math.radians(45)
+    L = max(TURRET.muzzle_length_m, 0.15)             # draw the barrel a bit longer so it's visible
+    cv2.line(img, piv, to_px(L * math.cos(th), TURRET.pivot[1] + L * math.sin(th)), (200, 200, 200), 4, cv2.LINE_AA)
+
+    # target: head + mouth
+    tp = to_px(sol.horiz_m, sol.target_height_m)
+    cv2.circle(img, (tp[0], tp[1] - int(0.06 * scale)), int(0.11 * scale), col, 2, cv2.LINE_AA)
+    cv2.drawMarker(img, tp, (0, 0, 255), cv2.MARKER_TILTED_CROSS, 12, 2, cv2.LINE_AA)
+
+    if sol.path:
+        pts = np.array([to_px(r, h) for r, h in sol.path], np.int32)
+        arc_col = (0, 255, 0) if sol.ok else (0, 165, 255)
+        cv2.polylines(img, [pts], False, arc_col, 2, cv2.LINE_AA)
+        info = [f"pan   {sol.pan_deg:+6.1f} deg", f"tilt  {sol.tilt_deg:6.1f} deg",
+                f"speed {sol.speed_ms:6.2f} m/s", f"flight {sol.flight_s:5.2f} s",
+                f"arrives {sol.descent_deg:4.0f} deg down, {sol.arrival_speed_ms:.1f} m/s",
+                f"distance {sol.horiz_m:.2f} m, mouth {sol.target_height_m:+.2f} m"]
+        if sol.reason:
+            info.append(sol.reason)
+    else:
+        info = [f"NO SHOT: {sol.reason}", f"distance {sol.horiz_m:.2f} m"]
+    for i, line in enumerate(info):
+        cv2.putText(img, line, (S - 235, 72 + 19 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
+                    (0, 165, 255) if line.startswith("NO SHOT") else (230, 230, 230), 1, cv2.LINE_AA)
+    return img
+
+
 def colourise(depth_mm):
     valid = depth_mm > 0
     scaled = np.clip((depth_mm.astype(np.float32) - 500) / 3500, 0, 1)
@@ -372,11 +488,13 @@ def main():
     tracker = Tracker()
     show_depth = True
     show_radar = True
+    show_side = True
+    aim = Aim()
     last_ts = -1
     frames, t0, fps, infer_ms = 0, time.time(), 0.0, 0.0
 
     print("Starting. Stand 1.5-3.5 m from the Kinect. Wave your LEFT hand above your shoulder; "
-          "both hands above your head = cancel. Keys: r radar, d depth view, s snapshot, q quit.")
+          "both hands above your head = cancel. Keys: r radar, t trajectory view, d depth view, s snapshot, q quit.")
     with mp.tasks.vision.PoseLandmarker.create_from_options(opts) as landmarker:
         try:
             while True:
@@ -425,6 +543,13 @@ def main():
                         lines.append(f"P{p.id}: no depth reading")
                     draw_person(img, p, now)
 
+                aim.update(people, now)
+                if aim.sol is not None and aim.pid is not None:
+                    s_ = aim.sol
+                    msg = (f"AIM P{aim.pid}: pan {s_.pan_deg:+.1f}  tilt {s_.tilt_deg:.1f}  speed {s_.speed_ms:.2f} m/s"
+                           if s_.path else f"AIM P{aim.pid}: no shot ({s_.reason})")
+                    text(img, msg, (10, 50), 0.55, (0, 255, 0) if s_.ok else (0, 165, 255))
+
                 if show_depth:
                     inset = cv2.resize(colourise(depth_mm), (w // 4, h // 4))
                     img[h - h // 4:h, w - w // 4:w] = inset
@@ -432,8 +557,12 @@ def main():
                 for i, line in enumerate(lines):
                     text(img, line, (10, h - 15 - 22 * (len(lines) - 1 - i)), 0.55)
 
+                panels = [img]
                 if show_radar:
-                    img = np.hstack([img, draw_radar(people, now)])
+                    panels.append(draw_radar(people, now, aim))
+                if show_side:
+                    panels.append(draw_side_view(aim, people))
+                img = np.hstack(panels)
                 cv2.imshow(WINDOW, img)
                 frames += 1
                 if time.time() - t0 >= 1.0:
@@ -446,6 +575,8 @@ def main():
                     show_depth = not show_depth
                 if key == ord("r"):
                     show_radar = not show_radar
+                if key == ord("t"):
+                    show_side = not show_side
                 if key == ord("s"):
                     CAPTURES.mkdir(exist_ok=True)
                     stamp = time.strftime("%Y%m%d_%H%M%S")
