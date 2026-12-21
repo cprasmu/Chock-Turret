@@ -1,0 +1,26 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Kinect: setup (macOS, run once)",
+            "type": "shell",
+            "command": "bash software/kinect/setup_mac.sh",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Kinect: hardware check (freenect-glview)",
+            "type": "shell",
+            "command": "freenect-glview",
+            "problemMatcher": []
+        },
+        {
+            "label": "Kinect: run test",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/python software/kinect/kinect_test.py",
+            "options": { "cwd": "${workspaceFolder}" },
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": []
+        }
+    ]
+}
