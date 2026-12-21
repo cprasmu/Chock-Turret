@@ -48,7 +48,7 @@ Then open **http://localhost:8000**. The terminal also prints an address such as
 ## Not real yet
 
 - **The turret hardware is simulated.** Pan/tilt and the flywheels are modelled (they move at believable speeds), and a "shot" is only logged. When the ESP32/turret link exists, it will replace `SimTurret` in `controller.py`, and ARM will follow the **physical arm switch** (SR-7). The UI won't be able to override it.
-- **Sounds play in the browser** (synthesised Portal-style chirps; press SOUND OFF to enable them). Later the turret's own speaker will play them.
+- **Sounds play in the browser** (press SOUND OFF to enable them). Each event plays a random clip from `sounds/<event>/` if you've put any there (see `sounds/README.md`), otherwise a synthesised beep. Later the turret's own speaker will play them.
 - Settings aren't saved between runs yet, and the calibration page (UI-7) and clip recording (UI-11) are still to do.
 
 ## Files

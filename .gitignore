@@ -42,3 +42,7 @@ recordings/
 software/kinect/third_party/
 captures/
 software/vision/models/
+
+# Your own sound clips (e.g. downloaded game audio): stay on this computer, never pushed
+sounds/*
+!sounds/README.md
