@@ -228,6 +228,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .ev.fire { color: var(--red); font-weight: 700; }
 .ev.cancel, .ev.refused, .ev.error { color: var(--warn-ink); }
 .ev.acquired { color: var(--blue); font-weight: 700; }
+.ev.spotted { color: var(--blue); }
 .ev.tick { color: var(--muted); }
 
 /* ---------- shots */

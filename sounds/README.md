@@ -10,7 +10,8 @@ After adding files, click **RELOAD** under Sounds in the Settings panel (or relo
 |---|---|---|
 | `arm/` | ARM switched on | Turrets Deploying |
 | `disarm/` | ARM switched off | Turret Deactivation |
-| `acquired/` | a wave starts a countdown | Turret Found its Target |
+| `acquired/` | a person is first seen, or comes back after more than 2 s out of view (only when armed; at most every 20 s per person, 3 s apart overall) | Turret Found its Target |
+| `wave/` | a wave starts the countdown | Turrets Deploying, or leave empty for the double beep |
 | `tick/` | each countdown second (keep these very short) | Turret Sound effects (or leave empty for beeps) |
 | `fire/` | firing | Turret fire / Turret Sound effects |
 | `cancel/` | countdown cancelled (both hands up, CANCEL button, no shot) | Turret Lost its Target |
@@ -19,6 +20,6 @@ After adding files, click **RELOAD** under Sounds in the Settings panel (or relo
 | `snap/` | snapshot saved | (a camera click) |
 | `error/` | something was refused, e.g. FIRE while disarmed | Turret Sound effects |
 
-The countdown starts 0.8 s after the "acquired" sound, so a long clip there will overlap the first tick. Short clips work best.
+The countdown starts 0.8 s after the "wave" sound, so a long clip there will overlap the first tick. Short clips work best.
 
 When the turret has its own speaker (on the Pi), it will play from these same folders.

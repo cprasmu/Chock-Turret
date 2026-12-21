@@ -27,6 +27,9 @@ CANCELLED_S = 1.2
 LOST_GRACE_S = 0.6        # target out of view this long during a sequence = abort
 SEARCH_AFTER_S = 20.0     # armed + idle + nobody in view this long -> a "searching" sound...
 SEARCH_EVERY_S = 45.0     # ...repeated at most this often
+ABSENT_S = 2.0            # out of view at least this long, then seen again = "back" (plays the acquired sound)
+SPOT_PER_PERSON_S = 20.0  # the acquired sound at most this often for the same person...
+SPOT_GAP_S = 3.0          # ...and at least this far apart overall
 
 
 @dataclass
@@ -117,6 +120,10 @@ class Controller:
         self.lost_since = None
         self.empty_since = None
         self.last_search = 0.0
+        self.seen = {}                  # pid -> last time seen (to notice new / returning people)
+        self.spot_said = {}             # pid -> last time the acquired sound played for them
+        self.pending_spot = {}          # pid -> coming back? (waiting for the overall gap)
+        self.last_spot = 0.0
         self.handled_wave = {}          # pid -> waved_at already acted on
         self.events = []                # (seq, t, kind, text, sound)
         self.seq = 0
@@ -209,6 +216,27 @@ class Controller:
         by_id = {p.id: p for p in people}
         in_state = now - self.state_since
 
+        # new or returning people: "target acquired" (only when armed and not busy, rate-limited).
+        # Anyone who arrives during the overall gap is queued until it has passed.
+        here = {p.id for p in people}
+        for p in people:
+            last = self.seen.get(p.id)
+            self.seen[p.id] = now
+            if last is None or now - last >= ABSENT_S:
+                self.pending_spot[p.id] = last is not None          # True = coming back
+        for pid in list(self.pending_spot):
+            if pid not in here or now - self.spot_said.get(pid, -1e9) < SPOT_PER_PERSON_S:
+                del self.pending_spot[pid]                          # gone again, or announced recently
+            elif self.armed and self.state in (IDLE, COOLDOWN) and now - self.last_spot >= SPOT_GAP_S:
+                back = self.pending_spot.pop(pid)
+                self.last_spot = self.spot_said[pid] = now
+                self.event("spotted", f"Target acquired: P{pid}" + (" (back)" if back else ""), "acquired")
+                break                                               # one per tick; the gap spaces the rest
+            elif not self.armed:
+                del self.pending_spot[pid]
+        for pid in [k for k, t in self.seen.items() if now - t > 600]:
+            del self.seen[pid]          # forget people not seen for 10 minutes
+
         # remember waves so an old wave never triggers later; announce new ones
         for p in people:
             if p.waved_at > self.handled_wave.get(p.id, -1e9):
@@ -223,7 +251,7 @@ class Controller:
                     self.event("wave", f"P{p.id} waved, but the turret is DISARMED")
                 elif self.state == IDLE:
                     self.target_pid = p.id
-                    self.event("acquired", f"Target acquired: P{p.id}", "acquired")
+                    self.event("acquired", f"P{p.id} waved: countdown starting", "wave")
                     self._go(ACQUIRED, now, f"Target P{p.id}")
                     in_state = 0.0
                     self.lost_since = None

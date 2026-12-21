@@ -39,7 +39,8 @@ SOUNDS = HERE.parents[1] / "sounds"          # <repo>/sounds/<event>/*.wav: your
 SOUND_EVENTS = {
     "arm": "turret armed",
     "disarm": "turret disarmed",
-    "acquired": "target acquired (a wave started a countdown)",
+    "acquired": "a person is first seen, or comes back into view (when armed)",
+    "wave": "a wave started the countdown",
     "tick": "each countdown second",
     "fire": "firing",
     "cancel": "countdown cancelled (both hands up, UI cancel, no shot)",

@@ -86,9 +86,12 @@ const Sound = {
     if (name === "lost") name = "cancel";                              // beep fallbacks
     const t = this.ctx.currentTime + 0.01;
     switch (name) {
-      case "acquired":        // turret-style bright double chirp
+      case "wave":            // turret-style bright double chirp: countdown starting
         this.tone(t, 0.09, 1250, 1650, "square", 0.08);
         this.tone(t + 0.15, 0.09, 1250, 1650, "square", 0.08);
+        break;
+      case "acquired":        // someone spotted: one rising chirp
+        this.tone(t, 0.12, 900, 1500, "square", 0.06);
         break;
       case "tick": this.tone(t, 0.07, 980, 980, "sine", 0.2); break;
       case "fire":
