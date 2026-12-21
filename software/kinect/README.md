@@ -33,6 +33,17 @@
 
    The colour view shows the target angle and the angle the Kinect reports from its own accelerometer.
 
+## If the Kinect stops working ("send_cmd: ... control transfer failed")
+
+This means the Kinect is stuck, usually after a program stopped without releasing it. Even `freenect-glview` fails. What fixed it here:
+
+1. Quit VS Code and any Kinect programs (`pkill -f kinect_test.py; pkill -f pose_test.py; pkill freenect-glview`).
+2. Unplug **both** the 12 V adapter and the USB for ~30 s (with USB still in, part of the Kinect stays powered).
+3. Plug back in, wait ~10 s for the green LED, then test with `freenect-glview` before Python.
+4. Still stuck: restart the Mac (clears a hidden process still holding the device).
+
+To avoid it: quit with `q` in the video window. The scripts also release the Kinect if VS Code's stop button is used.
+
 ## Known macOS quirks
 
 - If a program crashes while the Kinect is open, it can get stuck: unplug the 12 V power for ~5 s and plug it back in.
