@@ -43,6 +43,8 @@ try:
 except ImportError:
     sys.exit("Can't import freenect: run software/kinect/setup_mac.sh first (and use the repo's .venv python).")
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "kinect"))
+from kinect_reset import release_kinect, start_kinect  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 CAPTURES = REPO / "captures"
 WINDOW = "ChocTurret cameras (Kinect | webcam)"
@@ -189,8 +191,9 @@ def main():
     ap.add_argument("--cam", type=int, default=None, help="webcam index to try first")
     args = ap.parse_args()
 
-    if freenect.sync_get_video() is None:
-        print("No frames from the Kinect: check power/USB (see software/kinect/README.md).")
+    if not start_kinect(freenect):
+        print("No frames from the Kinect, even after a USB reset: check power/USB "
+              "(see software/kinect/README.md).")
         return 1
 
     cam_index, cap, cam_name = find_webcam(args.name, args.cam)
@@ -258,8 +261,8 @@ def main():
     finally:
         if cap is not None:
             cap.release()
-        freenect.sync_stop()
         cv2.destroyAllWindows()
+        release_kinect(freenect)      # stop, release, then USB-reset so the next start is clean
     return 0
 
 

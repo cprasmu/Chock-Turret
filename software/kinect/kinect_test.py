@@ -32,6 +32,8 @@ except ImportError:
     sys.exit("Can't import freenect. Run software/kinect/setup_mac.sh first, "
              "and run this with the repo's .venv python.")
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "kinect"))
+from kinect_reset import release_kinect, start_kinect  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 CAPTURES = REPO / "captures"
 WINDOW = "ChocTurret Kinect test (colour | depth)"
@@ -206,8 +208,8 @@ def troubleshoot():
         "  - No other app is using it (quit freenect-glview etc.)\n"
         "  - Unplug the 12 V power for 5 s and plug it back in\n"
         "  - Try:  freenect-glview   (if that fails too, it's a driver/USB issue, not Python)\n"
-        "  - 'send_cmd: ... control transfer failed' means the Kinect is stuck: unplug its 12 V\n"
-        "    power and USB for 5 s. Quit with q (not VS Code's stop button) to avoid this.\n"
+        "  - 'send_cmd: ... control transfer failed' means the Kinect is stuck. This script already\n"
+        "    tried a USB reset; if that didn't help, unplug its 12 V power and USB for ~30 s.\n"
     )
 
 
@@ -219,6 +221,9 @@ def text(img, msg, y, scale=0.7):
 # ---------------------------------------------------------------- main loop
 def main():
     print("Depth format:", "millimetres" if DEPTH_FMT == DEPTH_MM else "raw 11-bit (converted)")
+    if not start_kinect(freenect):
+        troubleshoot()
+        return 1
     depth, video = grab()
     if depth is None:
         troubleshoot()
@@ -299,8 +304,8 @@ def main():
         if tilt.available:
             tilt.lib.freenect_sync_set_tilt_degs(0, 0)
             time.sleep(0.2)
-        freenect.sync_stop()
         cv2.destroyAllWindows()
+        release_kinect(freenect)      # stop, release, then USB-reset so the next start is clean
     return 0
 
 

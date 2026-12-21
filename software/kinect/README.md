@@ -33,6 +33,15 @@
 
    The colour view shows the target angle and the angle the Kinect reports from its own accelerometer.
 
+## Automatic USB reset
+
+On macOS the Kinect often comes back in a bad state after a program has used it, even after a clean quit. So all the scripts now:
+
+- **on quit**: release the Kinect and then **USB-reset** it (the software version of unplugging), so the next start is clean;
+- **on start**: if the Kinect doesn't answer, USB-reset it, wait ~3 s and try again.
+
+You can also reset it by hand: `.venv/bin/python software/kinect/kinect_reset.py`
+
 ## If the Kinect stops working ("send_cmd: ... control transfer failed")
 
 This means the Kinect is stuck, usually after a program stopped without releasing it. Even `freenect-glview` fails. What fixed it here:

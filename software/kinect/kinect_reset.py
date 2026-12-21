@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""ChocTurret: reset the Kinect V1's USB connection (the software version of unplugging it).
+
+On macOS the Kinect can come back in a bad state after a program has used it, and the next
+start fails with "send_cmd: ... control transfer failed". A USB reset makes macOS drop and
+re-detect the Kinect's camera, motor and audio parts, which usually clears that without
+pulling cables.
+
+Run on its own:      .venv/bin/python software/kinect/kinect_reset.py
+Or from a script:    from kinect_reset import reset_kinect, start_kinect
+"""
+
+import ctypes
+import ctypes.util
+import sys
+import time
+
+KINECT_VENDOR = 0x045E  # Microsoft
+KINECT_PRODUCTS = {
+    0x02AE: "camera", 0x02BF: "camera (Kinect for Windows)",
+    0x02B0: "motor",
+    0x02AD: "audio", 0x02BE: "audio (Kinect for Windows)", 0x02C3: "audio (1473)",
+}
+LIBUSB_ERROR_NOT_FOUND = -5   # returned when the reset worked but the device re-enumerated
+
+_LIB_CANDIDATES = [
+    "/opt/homebrew/opt/libusb/lib/libusb-1.0.0.dylib",   # Homebrew, Apple silicon
+    "/usr/local/opt/libusb/lib/libusb-1.0.0.dylib",      # Homebrew, Intel
+    "libusb-1.0.so.0",                                    # Linux / Raspberry Pi
+]
+
+
+class _DeviceDescriptor(ctypes.Structure):
+    _fields_ = [("bLength", ctypes.c_uint8), ("bDescriptorType", ctypes.c_uint8),
+                ("bcdUSB", ctypes.c_uint16), ("bDeviceClass", ctypes.c_uint8),
+                ("bDeviceSubClass", ctypes.c_uint8), ("bDeviceProtocol", ctypes.c_uint8),
+                ("bMaxPacketSize0", ctypes.c_uint8), ("idVendor", ctypes.c_uint16),
+                ("idProduct", ctypes.c_uint16), ("bcdDevice", ctypes.c_uint16),
+                ("iManufacturer", ctypes.c_uint8), ("iProduct", ctypes.c_uint8),
+                ("iSerialNumber", ctypes.c_uint8), ("bNumConfigurations", ctypes.c_uint8)]
+
+
+def _load_libusb():
+    found = ctypes.util.find_library("usb-1.0")
+    for path in ([found] if found else []) + _LIB_CANDIDATES:
+        try:
+            return ctypes.CDLL(path)
+        except OSError:
+            continue
+    return None
+
+
+def reset_kinect(verbose=True):
+    """USB-reset every Kinect part found. Returns the list of parts reset."""
+    lib = _load_libusb()
+    if lib is None:
+        if verbose:
+            print("kinect_reset: libusb not found (brew install libusb)")
+        return []
+    lib.libusb_init.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    lib.libusb_get_device_list.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))]
+    lib.libusb_get_device_list.restype = ctypes.c_ssize_t
+    lib.libusb_get_device_descriptor.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DeviceDescriptor)]
+    lib.libusb_open.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    lib.libusb_reset_device.argtypes = [ctypes.c_void_p]
+    lib.libusb_close.argtypes = [ctypes.c_void_p]
+    lib.libusb_free_device_list.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_int]
+    lib.libusb_exit.argtypes = [ctypes.c_void_p]
+
+    ctx = ctypes.c_void_p()
+    if lib.libusb_init(ctypes.byref(ctx)) != 0:
+        if verbose:
+            print("kinect_reset: libusb_init failed")
+        return []
+    reset = []
+    devs = ctypes.POINTER(ctypes.c_void_p)()
+    n = lib.libusb_get_device_list(ctx, ctypes.byref(devs))
+    try:
+        # camera first: that's the part that gets stuck
+        found = []
+        for i in range(max(n, 0)):
+            d = _DeviceDescriptor()
+            if lib.libusb_get_device_descriptor(devs[i], ctypes.byref(d)) != 0:
+                continue
+            if d.idVendor == KINECT_VENDOR and d.idProduct in KINECT_PRODUCTS:
+                found.append((0 if "camera" in KINECT_PRODUCTS[d.idProduct] else 1, devs[i], d.idProduct))
+        for _, dev, pid in sorted(found, key=lambda f: f[0]):
+            name = KINECT_PRODUCTS[pid]
+            h = ctypes.c_void_p()
+            rc = lib.libusb_open(dev, ctypes.byref(h))
+            if rc != 0:
+                if verbose:
+                    print(f"kinect_reset: couldn't open Kinect {name} (error {rc}); is another program using it?")
+                continue
+            rc = lib.libusb_reset_device(h)
+            if rc in (0, LIBUSB_ERROR_NOT_FOUND):
+                reset.append(name)
+            elif verbose:
+                print(f"kinect_reset: reset of Kinect {name} failed (error {rc})")
+            if rc != LIBUSB_ERROR_NOT_FOUND:
+                lib.libusb_close(h)
+    finally:
+        if n > 0:
+            lib.libusb_free_device_list(devs, 1)
+        lib.libusb_exit(ctx)
+    if verbose:
+        print("kinect_reset:", ("reset " + ", ".join(reset)) if reset else "no Kinect parts reset")
+    return reset
+
+
+def start_kinect(freenect, settle_s=3.0):
+    """Get the Kinect streaming; if it doesn't answer, USB-reset it once and try again.
+
+    Returns True when colour frames are arriving.
+    """
+    if freenect.sync_get_video() is not None:
+        return True
+    print("Kinect not responding: resetting its USB connection and trying again ...")
+    freenect.sync_stop()
+    if not reset_kinect():
+        return False
+    time.sleep(settle_s)            # give macOS time to re-detect it
+    return freenect.sync_get_video() is not None
+
+
+def release_kinect(freenect, reset=True):
+    """Stop streaming, release the Kinect, then USB-reset it so the next start is clean."""
+    freenect.sync_stop()
+    if reset:
+        time.sleep(0.2)
+        reset_kinect(verbose=False)
+
+
+if __name__ == "__main__":
+    parts = reset_kinect()
+    if parts:
+        print("Done. Wait ~3 s for the Kinect to reconnect before starting a program.")
+    sys.exit(0 if parts else 1)

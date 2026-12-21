@@ -47,6 +47,8 @@ except ImportError:
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "ballistics"))
+sys.path.insert(0, str(HERE.parent / "kinect"))
+from kinect_reset import release_kinect, start_kinect  # noqa: E402
 import ballistics  # noqa: E402  (software/ballistics/ballistics.py)
 CAPTURES = REPO / "captures"
 MODELS = HERE / "models"
@@ -580,6 +582,10 @@ def main():
     last_ts = -1
     frames, t0, fps, infer_ms = 0, time.time(), 0.0, 0.0
 
+    if not start_kinect(freenect):
+        print("No frames from the Kinect, even after a USB reset: unplug its 12 V power and USB "
+              "for ~30 s (see software/kinect/README.md).")
+        return 1
     print("Starting. Stand 1.5-3.5 m from the Kinect. Wave your LEFT hand above your shoulder; "
           "both hands above your head = cancel; touch your nose = screenshot. Keys: r radar, t trajectory view, d depth view, s snapshot, q quit.")
     with mp.tasks.vision.PoseLandmarker.create_from_options(opts) as landmarker:
@@ -683,8 +689,8 @@ def main():
                     np.save(CAPTURES / f"pose_{stamp}_depth_registered.npy", depth_mm)
                     print("Saved", stamp)
         finally:
-            freenect.sync_stop()
             cv2.destroyAllWindows()
+            release_kinect(freenect)      # stop, release, then USB-reset so the next start is clean
     return 0
 
 
