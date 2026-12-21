@@ -71,18 +71,20 @@ def avf_cameras():
     return [(str(d.localizedName()), str(d.uniqueID())) for d in devs]
 
 
-def open_webcam(index, wait_s=4.0):
-    """Open a camera index; return (cap, brightness) if it delivers frames within wait_s.
+# Resolution attempts, in order. None = don't touch the camera's own default. Asking for a
+# size makes OpenCV restart the camera session on macOS, which some Logitech webcams don't
+# survive (light on, no frames), so the camera default is tried first.
+SIZE_ATTEMPTS = [None, (WEBCAM_W, WEBCAM_H), (640, 480)]
 
-    Webcams often send dark frames for a second or two while auto-exposure settles,
-    so we accept any camera that is delivering frames, preferring a bright one.
-    """
+
+def _try_open(index, size, wait_s):
     backend = cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_ANY
     cap = cv2.VideoCapture(index, backend)
     if not cap.isOpened():
-        return None, None
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, WEBCAM_W)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, WEBCAM_H)
+        return None, 0, 0.0
+    if size is not None:
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
     t0, got, best = time.time(), 0, 0.0
     while time.time() - t0 < wait_s:
         ok, frame = cap.read()
@@ -93,8 +95,24 @@ def open_webcam(index, wait_s=4.0):
                 break
     if got == 0:
         cap.release()
-        return None, None
-    return cap, best
+        return None, 0, 0.0
+    return cap, got, best
+
+
+def open_webcam(index, wait_s=4.0):
+    """Open a camera index; return (cap, brightness, how) if it delivers frames.
+
+    Tries the camera's default resolution first, then 1280x720, then 640x480.
+    Webcams often send dark frames while auto-exposure settles, so any camera that
+    is delivering frames is accepted.
+    """
+    for size in SIZE_ATTEMPTS:
+        how = "camera default" if size is None else f"requested {size[0]}x{size[1]}"
+        cap, got, best = _try_open(index, size, wait_s)
+        if cap is not None:
+            return cap, best, how
+        print(f"      no frames with {how}", flush=True)
+    return None, None, None
 
 
 def candidate_indices(pattern):
@@ -126,13 +144,16 @@ def find_webcam(pattern, first=None, skip=()):
             continue
         print(f"  trying camera index {i} ...", flush=True)
         t0 = time.time()
-        cap, brightness = open_webcam(i)
+        cap, brightness, how = open_webcam(i)
         if cap is None:
             print(f"    index {i}: no frames ({time.time() - t0:.1f} s)", flush=True)
             continue
         note = "" if brightness > 10 else "  (very dark: lens covered or still adjusting?)"
-        print(f"    index {i}: frames OK, brightness {brightness:.0f}{note} ({time.time() - t0:.1f} s)", flush=True)
+        print(f"    index {i}: frames OK with {how}, brightness {brightness:.0f}{note} ({time.time() - t0:.1f} s)", flush=True)
         name = cams[i][0] if cams and i < len(cams) else "camera"
+        if cams and not re.search(pattern, name, re.IGNORECASE):
+            print(f"  NOTE: the camera matching '{pattern}' gave no frames, so this is a fallback "
+                  f"({name}). Press c to try others.", flush=True)
         return i, cap, name
     return None, None, None
 
