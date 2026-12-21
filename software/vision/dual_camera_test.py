@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""ChocTurret: Kinect + Logitech C930 side-by-side test.
+
+Left: Kinect colour image. Right: the webcam (C930), scaled to the same height.
+Shows each camera's frame rate and resolution, so you can compare the views
+(the C930 is wider) and line the two cameras up.
+
+Keys (video window focused):
+    c         try the next webcam (if the wrong camera shows, e.g. an iPhone)
+    g         toggle a centre crosshair + grid on both views (for aligning the cameras)
+    s         save a snapshot of both views to <repo>/captures/
+    q / Esc   quit
+
+Run:  .venv/bin/python software/vision/dual_camera_test.py [--cam N]
+
+macOS asks for camera permission the first time (for Terminal or VS Code).
+If the webcam view stays black, allow it in System Settings > Privacy & Security > Camera
+and run again.
+"""
+
+import argparse
+import signal
+import sys
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+try:
+    import freenect
+except ImportError:
+    sys.exit("Can't import freenect: run software/kinect/setup_mac.sh first (and use the repo's .venv python).")
+
+REPO = Path(__file__).resolve().parents[2]
+CAPTURES = REPO / "captures"
+WINDOW = "ChocTurret cameras (Kinect | C930)"
+WEBCAM_W, WEBCAM_H = 1280, 720   # ask the C930 for 720p (it can do 1080p, but 720p is faster)
+MAX_CAM_INDEX = 5
+
+
+def _stop_cleanly(signum, frame):
+    """VS Code's stop button sends SIGTERM: exit normally so the Kinect is released."""
+    raise KeyboardInterrupt
+
+
+signal.signal(signal.SIGTERM, _stop_cleanly)
+
+
+def open_webcam(index):
+    backend = cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_ANY
+    cap = cv2.VideoCapture(index, backend)
+    if not cap.isOpened():
+        return None
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, WEBCAM_W)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, WEBCAM_H)
+    ok, frame = cap.read()
+    if not ok or frame is None:
+        cap.release()
+        return None
+    return cap
+
+
+def find_webcam(start):
+    for i in list(range(start, MAX_CAM_INDEX)) + list(range(0, start)):
+        cap = open_webcam(i)
+        if cap is not None:
+            return i, cap
+    return None, None
+
+
+def text(img, msg, org, scale=0.6, colour=(255, 255, 255)):
+    cv2.putText(img, msg, org, cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), 4)
+    cv2.putText(img, msg, org, cv2.FONT_HERSHEY_SIMPLEX, scale, colour, 2)
+
+
+def grid(img):
+    h, w = img.shape[:2]
+    for k in (1, 2, 3):
+        cv2.line(img, (w * k // 4, 0), (w * k // 4, h), (80, 80, 80), 1)
+        cv2.line(img, (0, h * k // 4), (w, h * k // 4), (80, 80, 80), 1)
+    cv2.drawMarker(img, (w // 2, h // 2), (0, 255, 255), cv2.MARKER_CROSS, 30, 2)
+
+
+class Rate:
+    def __init__(self):
+        self.n, self.t0, self.fps = 0, time.time(), 0.0
+
+    def tick(self):
+        self.n += 1
+        if time.time() - self.t0 >= 1.0:
+            self.fps, self.n, self.t0 = self.n / (time.time() - self.t0), 0, time.time()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cam", type=int, default=0, help="webcam index to try first (default 0)")
+    args = ap.parse_args()
+
+    if freenect.sync_get_video() is None:
+        print("No frames from the Kinect: check power/USB (see software/kinect/README.md).")
+        return 1
+
+    cam_index, cap = find_webcam(args.cam)
+    if cap is None:
+        print("No webcam found. Check the C930 is plugged in and that Terminal / VS Code "
+              "has camera permission (System Settings > Privacy & Security > Camera).")
+    else:
+        print(f"Webcam index {cam_index}: "
+              f"{int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))}. "
+              "Press c if this is the wrong camera.")
+
+    show_grid = False
+    k_rate, w_rate = Rate(), Rate()
+    try:
+        while True:
+            kv = freenect.sync_get_video()
+            if kv is None:
+                print("Lost the Kinect feed.")
+                return 1
+            kin = cv2.cvtColor(kv[0], cv2.COLOR_RGB2BGR)
+            k_rate.tick()
+            kh = kin.shape[0]
+
+            if cap is not None:
+                ok, web = cap.read()
+                if ok and web is not None:
+                    w_rate.tick()
+                    wh, ww = web.shape[:2]
+                    web_small = cv2.resize(web, (int(ww * kh / wh), kh))
+                    web_label = f"C930 (cam {cam_index}) {ww}x{wh}  {w_rate.fps:.0f} fps"
+                else:
+                    web_small = np.zeros((kh, int(kh * 16 / 9), 3), np.uint8)
+                    web_label = f"cam {cam_index}: no frame"
+            else:
+                web_small = np.zeros((kh, int(kh * 16 / 9), 3), np.uint8)
+                web_label = "no webcam"
+
+            if show_grid:
+                grid(kin)
+                grid(web_small)
+            text(kin, f"Kinect 640x480  {k_rate.fps:.0f} fps", (10, 25))
+            text(web_small, web_label, (10, 25))
+            both = np.hstack([kin, web_small])
+            cv2.imshow(WINDOW, both)
+
+            key = cv2.waitKey(1) & 0xFF
+            if key in (ord("q"), 27):
+                break
+            if key == ord("g"):
+                show_grid = not show_grid
+            if key == ord("c"):
+                if cap is not None:
+                    cap.release()
+                cam_index, cap = find_webcam((cam_index or 0) + 1 if cam_index is not None else 0)
+                print("Switched to webcam index", cam_index)
+            if key == ord("s"):
+                CAPTURES.mkdir(exist_ok=True)
+                stamp = time.strftime("%Y%m%d_%H%M%S")
+                cv2.imwrite(str(CAPTURES / f"cameras_{stamp}.png"), both)
+                print("Saved", stamp)
+    finally:
+        if cap is not None:
+            cap.release()
+        freenect.sync_stop()
+        cv2.destroyAllWindows()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("\nStopped; cameras released.")
+        sys.exit(0)

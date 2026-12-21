@@ -5,7 +5,9 @@
             "label": "Kinect: setup (macOS, run once)",
             "type": "shell",
             "command": "bash software/kinect/setup_mac.sh",
-            "options": { "cwd": "${workspaceFolder}" },
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
             "problemMatcher": []
         },
         {
@@ -18,22 +20,41 @@
             "label": "Kinect: run test",
             "type": "shell",
             "command": "${workspaceFolder}/.venv/bin/python software/kinect/kinect_test.py",
-            "options": { "cwd": "${workspaceFolder}" },
-            "group": { "kind": "test", "isDefault": true },
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
             "problemMatcher": []
         },
         {
             "label": "Vision: setup (MediaPipe + model, run once)",
             "type": "shell",
             "command": "bash software/vision/setup_vision.sh",
-            "options": { "cwd": "${workspaceFolder}" },
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
             "problemMatcher": []
         },
         {
             "label": "Vision: run pose test",
             "type": "shell",
             "command": "${workspaceFolder}/.venv/bin/python software/vision/pose_test.py",
-            "options": { "cwd": "${workspaceFolder}" },
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Cameras: Kinect + C930 side by side",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/python software/vision/dual_camera_test.py",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
             "group": "test",
             "problemMatcher": []
         }
