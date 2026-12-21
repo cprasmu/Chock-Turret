@@ -25,6 +25,8 @@ ACQUIRE_S = 0.8
 FIRING_S = 0.5
 CANCELLED_S = 1.2
 LOST_GRACE_S = 0.6        # target out of view this long during a sequence = abort
+SEARCH_AFTER_S = 20.0     # armed + idle + nobody in view this long -> a "searching" sound...
+SEARCH_EVERY_S = 45.0     # ...repeated at most this often
 
 
 @dataclass
@@ -113,6 +115,8 @@ class Controller:
         self.message = "Waiting for a wave"
         self.last_tick = None
         self.lost_since = None
+        self.empty_since = None
+        self.last_search = 0.0
         self.handled_wave = {}          # pid -> waved_at already acted on
         self.events = []                # (seq, t, kind, text, sound)
         self.seq = 0
@@ -130,8 +134,8 @@ class Controller:
     def _go(self, state, now, message=""):
         self.state, self.state_since, self.message = state, now, message
 
-    def _cancel(self, now, why):
-        self.event("cancel", f"Cancelled: {why}", "cancel")
+    def _cancel(self, now, why, sound="cancel"):
+        self.event("cancel", f"Cancelled: {why}", sound)
         self.turret.command(speed_ms=0)
         self._go(CANCELLED, now, why)
 
@@ -140,7 +144,7 @@ class Controller:
         self.armed = bool(on)
         self.event("arm", "ARMED" if self.armed else "Disarmed", "arm" if self.armed else "disarm")
         if not self.armed and self.state in (ACQUIRED, COUNTDOWN):
-            self._cancel(time.time(), "disarmed")
+            self._cancel(time.time(), "disarmed", sound=None)    # the disarm sound already plays
 
     def set_mode(self, mode):
         if mode not in ("auto", "manual") or mode == self.mode:
@@ -235,7 +239,7 @@ class Controller:
             if p is None:
                 self.lost_since = self.lost_since or now
                 if now - self.lost_since > LOST_GRACE_S:
-                    self._cancel(now, f"lost track of P{self.target_pid}")
+                    self._cancel(now, f"lost track of P{self.target_pid}", sound="lost")
                     return
             else:
                 self.lost_since = None
@@ -257,13 +261,22 @@ class Controller:
                     self.event("tick", f"{n}", "tick")
                 if left <= 0:
                     if p is None:
-                        self._cancel(now, f"lost track of P{self.target_pid}")
+                        self._cancel(now, f"lost track of P{self.target_pid}", sound="lost")
                     elif target_sol is None or not target_sol.ok:
                         why = target_sol.reason if target_sol is not None else "no firing solution"
                         self._cancel(now, f"no shot: {why}")
                     else:
                         self._fire(now, target_sol, f"P{p.id}", distance_of(p))
             return
+
+        if people:
+            self.empty_since = None
+        elif self.empty_since is None:
+            self.empty_since = now
+        if (self.state == IDLE and self.armed and self.mode == "auto" and self.empty_since is not None
+                and now - self.empty_since >= SEARCH_AFTER_S and now - self.last_search >= SEARCH_EVERY_S):
+            self.last_search = now
+            self.event("search", "Searching (nobody in view)", "searching")
 
         if self.state == FIRING and in_state >= FIRING_S:
             self.turret.command(speed_ms=0)

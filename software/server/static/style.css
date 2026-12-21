@@ -199,3 +199,6 @@ td .ob.miss.on { background: #3a3f44; color: #fff; border-color: #3a3f44; }
 
 .err-bar { margin: 12px 20px 0; padding: 10px 14px; border-radius: 10px; background: #fde3e4; color: #8f1117;
   font: 12px/1.4 var(--mono); white-space: pre-wrap; }
+.sounds-box { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sounds-box .sub-head { display: flex; align-items: center; justify-content: space-between; }
+.sounds-box .kv { margin-top: 8px; font-size: 12px; }

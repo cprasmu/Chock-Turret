@@ -124,6 +124,11 @@
       <label>Cooldown <span class="mono" id="coolVal">2 s</span><input type="range" id="setCooldown" min="0.5" max="10" step="0.5"></label>
       <label>Speed cap <span class="mono" id="capVal">9 m/s</span><input type="range" id="setCap" min="2" max="9" step="0.5"></label>
     </div>
+    <div class="sounds-box">
+      <div class="sub-head">Sounds <button class="chip" id="reloadSounds">RELOAD</button></div>
+      <div class="muted small">Put your own clips in <span class="mono">sounds/&lt;event&gt;/</span> in the ChocTurret folder (.wav, .mp3…). A random one plays for each event; events without files beep.</div>
+      <div class="kv" id="soundList"></div>
+    </div>
     <div class="danger-row">
       <span class="muted small">Stops the server and releases the Kinect cleanly.</span>
       <button class="chip danger" id="shutdownBtn">SHUT DOWN</button>

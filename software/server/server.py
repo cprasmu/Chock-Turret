@@ -20,6 +20,7 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
+from urllib.parse import quote
 
 os.environ.setdefault("OPENCV_AVFOUNDATION_SKIP_AUTH", "1")   # see software/vision/dual_camera_test.py
 
@@ -34,6 +35,22 @@ except ImportError:
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 STATIC = HERE / "static"
+SOUNDS = HERE.parents[1] / "sounds"          # <repo>/sounds/<event>/*.wav: your own sound files (not in git)
+SOUND_EVENTS = {
+    "arm": "turret armed",
+    "disarm": "turret disarmed",
+    "acquired": "target acquired (a wave started a countdown)",
+    "tick": "each countdown second",
+    "fire": "firing",
+    "cancel": "countdown cancelled (both hands up, UI cancel, no shot)",
+    "lost": "target lost during the countdown",
+    "searching": "armed, nobody in view for a while",
+    "snap": "snapshot saved",
+    "error": "something refused (e.g. fire while disarmed)",
+}
+AUDIO_EXT = {".wav", ".mp3", ".ogg", ".m4a", ".aac", ".flac"}
+for _ev in SOUND_EVENTS:
+    (SOUNDS / _ev).mkdir(parents=True, exist_ok=True)
 STATE_HZ = 15
 
 ENGINE = None
@@ -53,6 +70,17 @@ async def lifespan(app):
 
 app = FastAPI(title="ChocTurret", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.mount("/sounds", StaticFiles(directory=SOUNDS), name="sounds")
+
+
+@app.get("/api/sounds")
+async def sounds():
+    """Sound files per event, re-read on every call so new files show up after a page reload."""
+    out = {}
+    for ev, desc in SOUND_EVENTS.items():
+        files = sorted(f.name for f in (SOUNDS / ev).iterdir() if f.suffix.lower() in AUDIO_EXT)
+        out[ev] = {"description": desc, "files": [f"/sounds/{ev}/{quote(n)}" for n in files]}
+    return out
 
 
 @app.get("/")

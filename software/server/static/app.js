@@ -59,8 +59,31 @@ const Sound = {
     src.connect(f).connect(g).connect(c.destination);
     src.start(t0);
   },
+  files: {}, last: {}, voice: null,
+  async load() {
+    try {
+      const r = await fetch("/api/sounds", { cache: "no-store" });
+      const d = await r.json();
+      this.files = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.files]));
+      renderSoundList(d);
+    } catch (e) { reportError("loading sound files", e); }
+  },
+  playFile(name) {
+    const list = this.files[name] || [];
+    if (!list.length) return false;
+    let pick = list[Math.floor(Math.random() * list.length)];
+    if (list.length > 1 && pick === this.last[name]) pick = list[(list.indexOf(pick) + 1) % list.length];
+    this.last[name] = pick;
+    if (name !== "tick" && this.voice) { this.voice.pause(); }      // one voice line at a time
+    const a = new Audio(pick);
+    a.play().catch((e) => reportError(`playing ${pick}`, e));
+    if (name !== "tick") this.voice = a;
+    return true;
+  },
   play(name) {
-    if (!this.on || !this.ctx) return;
+    if (!this.on || !this.ctx || !name) return;
+    if (this.playFile(name)) return;
+    if (name === "lost") name = "cancel";                              // beep fallbacks
     const t = this.ctx.currentTime + 0.01;
     switch (name) {
       case "acquired":        // turret-style bright double chirp
@@ -86,6 +109,13 @@ $("soundBtn").onclick = () => {
   $("soundBtn").classList.toggle("on", Sound.on);
 };
 
+function renderSoundList(d) {
+  const rows = Object.entries(d).map(([ev, v]) =>
+    `<div class="k" title="${v.description}">${ev}</div><div class="v">${v.files.length ? `${v.files.length} file${v.files.length > 1 ? "s" : ""}` : `<span class="muted">beep</span>`}</div>`);
+  setHTML($("soundList"), rows.join(""));
+}
+$("reloadSounds").onclick = () => Sound.load();
+
 // ------------------------------------------------------------------ connection
 function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 
@@ -97,7 +127,7 @@ function setStreams() {
 
 function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-  ws.onopen = () => { connected = true; $("conn").className = "conn ok"; setStreams(); };
+  ws.onopen = () => { connected = true; $("conn").className = "conn ok"; setStreams(); Sound.load(); };
   ws.onclose = () => {
     connected = false; $("conn").className = "conn bad";
     $("statePill").textContent = "OFFLINE"; $("statePill").className = "state-pill";
