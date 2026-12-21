@@ -13,6 +13,7 @@ import asyncio
 import csv
 import io
 import json
+import math
 import os
 import socket
 import sys
@@ -140,7 +141,7 @@ async def ws(sock: WebSocket):
             if ctrl.shots_version != sent_shots:
                 sent_shots = ctrl.shots_version
                 msg["shots"] = [asdict(s) for s in ctrl.shots[-100:]]
-            await sock.send_text(json.dumps(msg))
+            await sock.send_text(to_json(msg))
             await asyncio.sleep(1 / STATE_HZ)
         if stopping():
             await sock.send_text(json.dumps({"type": "bye"}))
@@ -148,6 +149,23 @@ async def ws(sock: WebSocket):
         pass
     finally:
         recv.cancel()
+
+
+def _clean(o):
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_clean(v) for v in o]
+    return o
+
+
+def to_json(msg):
+    try:
+        return json.dumps(msg, allow_nan=False)
+    except ValueError:              # a NaN/Infinity somewhere: browsers can't parse those
+        return json.dumps(_clean(msg))
 
 
 def lan_address():

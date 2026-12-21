@@ -16,6 +16,15 @@ let settingsTouched = 0;
 
 const _html = new WeakMap();
 function setHTML(el, html) { if (_html.get(el) !== html) { el.innerHTML = html; _html.set(el, html); return true; } return false; }
+const errors = new Map();         // shown in a red bar at the top, so problems are visible
+function reportError(where, e) {
+  const msg = `${where}: ${e && e.message ? e.message : e}`;
+  if (!errors.has(msg)) { errors.set(msg, Date.now()); console.error(where, e); }
+  const bar = $("errBar");
+  bar.textContent = "Page error (please screenshot this):\n" + [...errors.keys()].slice(-5).join("\n");
+  bar.classList.remove("hidden");
+}
+window.addEventListener("error", (ev) => reportError("script", ev.error || ev.message));
 const colourOf = (id) => COLOURS[(id - 1) % COLOURS.length];
 const fmt = (v, d = 1, unit = "") => (v === null || v === undefined || Number.isNaN(v)) ? "–" : `${Number(v).toFixed(d)}${unit}`;
 const signed = (v, d = 1, unit = "°") => (v === null || v === undefined) ? "–" : `${v >= 0 ? "+" : ""}${Number(v).toFixed(d)}${unit}`;
@@ -97,12 +106,13 @@ function connect() {
     setTimeout(connect, 2000);
   };
   ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
+    let m;
+    try { m = JSON.parse(e.data); } catch (err) { reportError("bad data from server", err); return; }
     if (m.type === "bye") { $("videoMsg").textContent = "Server shut down."; return; }
     S = m.state;
-    if (m.events) m.events.forEach(onEvent);
-    if (m.shots) renderShots(m.shots);
-    render();
+    try { if (m.events) m.events.forEach(onEvent); } catch (err) { reportError("events", err); }
+    try { if (m.shots) renderShots(m.shots); } catch (err) { reportError("shot log", err); }
+    try { render(); } catch (err) { reportError("panels", err); }
   };
 }
 
@@ -205,7 +215,9 @@ function videoFit(cw, ch) {           // same maths as object-fit: contain
 function label(g, text, x, y, bg, fg = "#fff", size = 12) {
   g.font = `700 ${size}px -apple-system, Segoe UI, sans-serif`;
   const w = g.measureText(text).width + 10;
-  g.fillStyle = bg; g.beginPath(); g.roundRect(x, y - size - 4, w, size + 8, 5); g.fill();
+  g.fillStyle = bg; g.beginPath();
+  if (g.roundRect) g.roundRect(x, y - size - 4, w, size + 8, 5); else g.rect(x, y - size - 4, w, size + 8);
+  g.fill();
   g.fillStyle = fg; g.fillText(text, x + 5, y);
   return w;
 }
@@ -512,7 +524,9 @@ function render() {
 }
 
 function frame() {
-  drawOverlay(); drawRadar(); drawSide();
+  try { drawOverlay(); } catch (err) { reportError("live view overlay", err); }
+  try { drawRadar(); } catch (err) { reportError("radar", err); }
+  try { drawSide(); } catch (err) { reportError("trajectory view", err); }
   if (S && S.ctrl) {           // keep the countdown/flash smooth between messages
     const big = $("bigCount");
     if (flash && performance.now() < flash.until) { big.textContent = flash.text; big.className = `big-count ${flash.cls}`; }
