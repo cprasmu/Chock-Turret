@@ -72,7 +72,9 @@ BONES = [(SH_L, SH_R), (SH_L, EL_L), (EL_L, WR_L), (SH_R, EL_R), (EL_R, WR_R),
 VIS_MIN = 0.5            # ignore landmarks the model isn't confident about
 MAX_PEOPLE = 4
 TRACK_MAX_JUMP = 0.2     # max frame-to-frame move of a person's shoulders (fraction of image width)
-TRACK_FORGET_S = 1.0     # drop a person not seen for this long
+TRACK_FORGET_S = 1.0     # a person not seen for this long is "lost" (no longer shown)...
+REID_WINDOW_S = 5.0      # ...but remembered this long, so they get their old ID back if they reappear
+REID_MAX_M = 0.5         # ...within this distance (top-down, metres) of where they were lost
 
 WAVE_WINDOW_S = 1.5      # look at the last 1.5 s of wrist movement
 WAVE_AMPLITUDE = 0.35    # each swing must be >= 0.35 shoulder-widths
@@ -243,38 +245,97 @@ class Person:
 
 
 class Tracker:
-    """Keeps a stable ID per person by matching shoulder centres frame to frame."""
+    """Keeps a stable ID per person.
+
+    Frame to frame, people are matched by where their shoulders are in the image. If someone
+    drops out (hand over face, walking behind something) and reappears within REID_WINDOW_S
+    near where they were lost (by 3D position from the depth image), they get their old ID
+    back, including any wave lock, instead of a new number.
+    """
 
     def __init__(self):
-        self.people = {}
+        self.people = {}      # currently tracked
+        self.lost = {}        # recently lost: id -> Person
         self.next_id = 1
 
-    def update(self, poses, now):
+    @staticmethod
+    def _floor_pos(lm, depth_mm):
+        """Top-down (x, z) in metres of the chest, or None without a depth reading."""
+        if depth_mm is None or not visible(lm, SH_L, SH_R):
+            return None
+        h, w = depth_mm.shape
+        u = int((lm[SH_L].x + lm[SH_R].x) / 2 * w)
+        v = int((lm[SH_L].y + lm[SH_R].y) / 2 * h)
+        z = depth_at(depth_mm, u, v, half=5)
+        if not z:
+            return None
+        x, _, zz = to_3d(u, v, z)
+        return (x, zz)
+
+    @staticmethod
+    def _last_floor_pos(p):
+        return (p.pos[0], p.pos[2]) if p.pos is not None else None
+
+    def update(self, poses, now, depth_mm=None):
         dets = []
         for lm in poses:
             c = ((lm[SH_L].x + lm[SH_R].x) / 2, (lm[SH_L].y + lm[SH_R].y) / 2)
-            dets.append((c, lm))
+            dets.append((c, lm, self._floor_pos(lm, depth_mm)))
+
         unmatched = set(self.people)
-        for c, lm in dets:
+        leftovers = []
+        # 1. match to currently tracked people by image position
+        for c, lm, fp in dets:
             best, best_d = None, TRACK_MAX_JUMP
             for pid in unmatched:
-                p = self.people[pid]
-                d = math.dist(c, p.centre)
+                d = math.dist(c, self.people[pid].centre)
                 if d < best_d:
                     best, best_d = pid, d
             if best is None:
-                best = self.next_id
+                leftovers.append((c, lm, fp))
+                continue
+            unmatched.discard(best)
+            self._assign(self.people[best], c, lm, now)
+
+        # 2. leftovers: try tracked-but-unmatched people, then recently lost ones, by 3D position
+        for c, lm, fp in leftovers:
+            p = None
+            if fp is not None:
+                pool = [(pid, self.people[pid]) for pid in unmatched] + list(self.lost.items())
+                best, best_d = None, REID_MAX_M
+                for pid, cand in pool:
+                    lp = self._last_floor_pos(cand)
+                    if lp is not None:
+                        d = math.dist(fp, lp)
+                        if d < best_d:
+                            best, best_d = (pid, cand), d
+                if best is not None:
+                    pid, p = best
+                    if pid in self.lost:
+                        del self.lost[pid]
+                        self.people[pid] = p
+                        p.wrist.clear()
+                        p.trail.clear()
+                    unmatched.discard(pid)
+            if p is None:
+                p = Person(self.next_id, c, now)
+                self.people[self.next_id] = p
                 self.next_id += 1
-                self.people[best] = Person(best, c, now)
-            else:
-                unmatched.discard(best)
-            p = self.people[best]
-            p.centre, p.lm, p.last_seen = c, lm, now
-            p.update_gestures(now)
+            self._assign(p, c, lm, now)
+
+        # 3. move people not seen for a while to "lost"; forget lost ones after the window
         for pid in list(self.people):
             if now - self.people[pid].last_seen > TRACK_FORGET_S:
-                del self.people[pid]
+                self.lost[pid] = self.people.pop(pid)
+        for pid in list(self.lost):
+            if now - self.lost[pid].last_seen > REID_WINDOW_S:
+                del self.lost[pid]
         return [p for p in self.people.values() if p.last_seen == now]
+
+    @staticmethod
+    def _assign(p, c, lm, now):
+        p.centre, p.lm, p.last_seen = c, lm, now
+        p.update_gestures(now)
 
 
 # ---------------------------------------------------------------- drawing
@@ -538,7 +599,7 @@ def main():
                 result = landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
                 infer_ms = 0.9 * infer_ms + 0.1 * (time.perf_counter() - t_inf) * 1000
 
-                people = tracker.update(result.pose_landmarks, now)
+                people = tracker.update(result.pose_landmarks, now, depth_mm)
                 img = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
                 h, w = img.shape[:2]
                 lines = []

@@ -36,4 +36,5 @@ The radar uses the mouth's 3D position, or the chest (shoulder centre) if the mo
 
 - Depth is `DEPTH_REGISTERED` (millimetres, aligned to the colour image), so the depth pixel under the mouth marker is the mouth's distance.
 - 3D positions use approximate Kinect camera numbers (fx = fy = 525, centre 319.5, 239.5); proper calibration comes later.
+- IDs stay stable through short dropouts (e.g. a hand over the face): someone who reappears within 5 s, within 0.5 m of where they were lost, gets their old ID and wave lock back (`REID_WINDOW_S`, `REID_MAX_M`).
 - Tuning constants are at the top of `pose_test.py` (wave amplitude, window, cancel hold time, model size).
