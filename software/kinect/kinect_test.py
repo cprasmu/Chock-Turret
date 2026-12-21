@@ -18,6 +18,7 @@ Run:  .venv/bin/python software/kinect/kinect_test.py
 
 import ctypes
 import glob
+import signal
 import sys
 import time
 from pathlib import Path
@@ -52,6 +53,15 @@ KEYS_DOWN = {63233, 65364, 2621440, 0x280000}
 
 LEDS = [("off", 0), ("green", 1), ("red", 2), ("yellow", 3),
         ("blink green", 4), ("blink red/yellow", 6)]
+
+
+def _stop_cleanly(signum, frame):
+    """VS Code's stop button and `kill` send SIGTERM; turn it into a normal exit so
+    the finally-block releases the Kinect (otherwise it can get stuck until power-cycled)."""
+    raise KeyboardInterrupt
+
+
+signal.signal(signal.SIGTERM, _stop_cleanly)
 
 
 # ---------------------------------------------------------------- tilt motor
@@ -196,6 +206,8 @@ def troubleshoot():
         "  - No other app is using it (quit freenect-glview etc.)\n"
         "  - Unplug the 12 V power for 5 s and plug it back in\n"
         "  - Try:  freenect-glview   (if that fails too, it's a driver/USB issue, not Python)\n"
+        "  - 'send_cmd: ... control transfer failed' means the Kinect is stuck: unplug its 12 V\n"
+        "    power and USB for 5 s. Quit with q (not VS Code's stop button) to avoid this.\n"
     )
 
 
@@ -293,4 +305,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("\nStopped; Kinect released.")
+        sys.exit(0)

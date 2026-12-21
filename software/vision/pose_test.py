@@ -16,6 +16,7 @@ Run:  .venv/bin/python software/vision/pose_test.py
 """
 
 import math
+import signal
 import sys
 import time
 import urllib.request
@@ -68,6 +69,15 @@ CANCEL_HOLD_S = 0.3      # both hands up for this long = cancel
 BANNER_S = 1.5           # how long WAVE / CANCEL stay on screen
 
 COLOURS = [(0, 200, 255), (255, 160, 0), (180, 0, 255), (0, 220, 120)]
+
+
+def _stop_cleanly(signum, frame):
+    """VS Code's stop button and `kill` send SIGTERM; turn it into a normal exit so
+    the finally-block releases the Kinect (otherwise it can get stuck until power-cycled)."""
+    raise KeyboardInterrupt
+
+
+signal.signal(signal.SIGTERM, _stop_cleanly)
 
 
 # ---------------------------------------------------------------- helpers
@@ -321,4 +331,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("\nStopped; Kinect released.")
+        sys.exit(0)
