@@ -29,7 +29,8 @@ SEARCH_AFTER_S = 20.0     # armed + idle + nobody in view this long -> a "search
 SEARCH_EVERY_S = 45.0     # ...repeated at most this often
 ABSENT_S = 2.0            # out of view at least this long, then seen again = "back" (plays the acquired sound)
 SPOT_PER_PERSON_S = 20.0  # the acquired sound at most this often for the same person...
-SPOT_GAP_S = 3.0          # ...and at least this far apart overall
+SPOT_GAP_S = 3.0          # ...and at least this far apart overall (shared with the lost sound)
+LOST_MIN_SEEN_S = 1.0     # someone must have been in view this long before leaving counts as "lost"
 
 
 @dataclass
@@ -123,6 +124,9 @@ class Controller:
         self.seen = {}                  # pid -> last time seen (to notice new / returning people)
         self.spot_said = {}             # pid -> last time the acquired sound played for them
         self.pending_spot = {}          # pid -> coming back? (waiting for the overall gap)
+        self.arrived = {}               # pid -> when they (re)appeared
+        self.gone_done = set()          # pids whose current absence has been dealt with
+        self.lost_said = {}             # pid -> last time the lost sound played for them
         self.last_spot = 0.0
         self.handled_wave = {}          # pid -> waved_at already acted on
         self.events = []                # (seq, t, kind, text, sound)
@@ -224,6 +228,8 @@ class Controller:
             self.seen[p.id] = now
             if last is None or now - last >= ABSENT_S:
                 self.pending_spot[p.id] = last is not None          # True = coming back
+                self.arrived[p.id] = now
+            self.gone_done.discard(p.id)
         for pid in list(self.pending_spot):
             if pid not in here or now - self.spot_said.get(pid, -1e9) < SPOT_PER_PERSON_S:
                 del self.pending_spot[pid]                          # gone again, or announced recently
@@ -234,8 +240,20 @@ class Controller:
                 break                                               # one per tick; the gap spaces the rest
             elif not self.armed:
                 del self.pending_spot[pid]
+        # people who were in view and have now left: "target lost" (same limits as above)
+        for pid, last in self.seen.items():
+            if pid in here or pid in self.gone_done or now - last < ABSENT_S:
+                continue
+            self.gone_done.add(pid)
+            if (last - self.arrived.get(pid, last) >= LOST_MIN_SEEN_S and self.armed
+                    and self.state in (IDLE, COOLDOWN) and now - self.last_spot >= SPOT_GAP_S
+                    and now - self.lost_said.get(pid, -1e9) >= SPOT_PER_PERSON_S):
+                self.last_spot = self.lost_said[pid] = now
+                self.event("gone", f"Target lost: P{pid}", "lost")
         for pid in [k for k, t in self.seen.items() if now - t > 600]:
             del self.seen[pid]          # forget people not seen for 10 minutes
+            self.arrived.pop(pid, None)
+            self.gone_done.discard(pid)
 
         # remember waves so an old wave never triggers later; announce new ones
         for p in people:

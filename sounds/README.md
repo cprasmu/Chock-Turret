@@ -15,7 +15,7 @@ After adding files, click **RELOAD** under Sounds in the Settings panel (or relo
 | `tick/` | each countdown second (keep these very short) | Turret Sound effects (or leave empty for beeps) |
 | `fire/` | firing | Turret fire / Turret Sound effects |
 | `cancel/` | countdown cancelled (both hands up, CANCEL button, no shot) | Turret Lost its Target |
-| `lost/` | the target walked out of view during the countdown | Turret Lost its Target |
+| `lost/` | someone who was in view for at least 1 s has left for more than 2 s (only when armed; at most every 20 s per person, 3 s apart from other spotted/lost lines), or the target walked out of view during the countdown | Turret Lost its Target |
 | `searching/` | armed, nobody in view for 20 s (repeats at most every 45 s) | Turrets Searching |
 | `snap/` | snapshot saved | (a camera click) |
 | `error/` | something was refused, e.g. FIRE while disarmed | Turret Sound effects |

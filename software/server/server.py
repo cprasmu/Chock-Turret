@@ -44,7 +44,7 @@ SOUND_EVENTS = {
     "tick": "each countdown second",
     "fire": "firing",
     "cancel": "countdown cancelled (both hands up, UI cancel, no shot)",
-    "lost": "target lost during the countdown",
+    "lost": "someone leaves the view (when armed), or the target walks away mid-countdown",
     "searching": "armed, nobody in view for a while",
     "snap": "snapshot saved",
     "error": "something refused (e.g. fire while disarmed)",
