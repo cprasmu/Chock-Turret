@@ -6,6 +6,8 @@ For everyone in view it shows:
   - the mouth position, with its distance and 3D position from the Kinect depth
   - WAVE when that person waves their LEFT hand (wrist above shoulder, swinging side to side)
   - CANCEL when they hold both hands above their head
+  - touching your NOSE with a fingertip (held ~0.5 s) saves a screenshot of the whole window
+    to <repo>/captures/
   - a top-down "radar" panel: where each person stands relative to the Kinect,
     with their angle from the centre line and distance
   - AIMING: picks a target (whoever waved in the last few seconds, else the nearest person),
@@ -63,6 +65,7 @@ CX, CY = 319.5, 239.5
 # MediaPipe pose landmark indices ("left" = the person's own left).
 NOSE, MOUTH_L, MOUTH_R = 0, 9, 10
 SH_L, SH_R, EL_L, EL_R, WR_L, WR_R, HIP_L, HIP_R = 11, 12, 13, 14, 15, 16, 23, 24
+INDEX_L, INDEX_R = 19, 20   # index fingertips
 BONES = [(SH_L, SH_R), (SH_L, EL_L), (EL_L, WR_L), (SH_R, EL_R), (EL_R, WR_R),
          (SH_L, HIP_L), (SH_R, HIP_R), (HIP_L, HIP_R)]
 
@@ -76,6 +79,9 @@ WAVE_AMPLITUDE = 0.35    # each swing must be >= 0.35 shoulder-widths
 WAVE_REVERSALS = 2       # left-right-left = 2 direction changes
 CANCEL_HOLD_S = 0.3      # both hands up for this long = cancel
 BANNER_S = 1.5           # how long WAVE / CANCEL stay on screen
+NOSE_TOUCH_DIST = 0.35   # fingertip within this many shoulder-widths of the nose = touching
+NOSE_HOLD_S = 0.5        # ...held this long = take a screenshot
+SNAP_COOLDOWN_S = 3.0    # minimum gap between nose-touch screenshots
 
 COLOURS = [(0, 200, 255), (255, 160, 0), (180, 0, 255), (0, 220, 120)]
 
@@ -178,6 +184,9 @@ class Person:
         self.wave_until = 0.0
         self.waved_at = -1e9
         self.cancel_until = 0.0
+        self.nose_since = None
+        self.last_snap = -1e9
+        self.snap_request = False
         self.mouth = None             # (u, v, z_mm or None)
         self.pos = None               # smoothed 3D position in metres (x right, y down, z forward)
         self.pos_src = None           # "mouth" or "chest" (fallback when the mouth has no depth)
@@ -207,6 +216,22 @@ class Person:
                 self.wrist.clear()
         else:
             self.wrist.clear()
+        # Nose touch: either index fingertip on the nose, held briefly -> screenshot request.
+        touching = False
+        if visible(lm, NOSE, SH_L, SH_R):
+            sw = max(abs(lm[SH_L].x - lm[SH_R].x), 0.02)
+            for f in (INDEX_L, INDEX_R):
+                if (lm[f].visibility or 0) >= 0.3 and \
+                        math.hypot(lm[f].x - lm[NOSE].x, lm[f].y - lm[NOSE].y) < NOSE_TOUCH_DIST * sw:
+                    touching = True
+        if touching:
+            if self.nose_since is None:
+                self.nose_since = now
+            elif now - self.nose_since >= NOSE_HOLD_S and now - self.last_snap >= SNAP_COOLDOWN_S:
+                self.snap_request = True
+                self.last_snap = now
+        else:
+            self.nose_since = None
         # Cancel: both wrists above the nose, held briefly.
         if visible(lm, WR_L, WR_R, NOSE) and lm[WR_L].y < lm[NOSE].y and lm[WR_R].y < lm[NOSE].y:
             if self.hands_up_since is None:
@@ -490,11 +515,12 @@ def main():
     show_radar = True
     show_side = True
     aim = Aim()
+    snap_msg, snap_until = "", 0.0
     last_ts = -1
     frames, t0, fps, infer_ms = 0, time.time(), 0.0, 0.0
 
     print("Starting. Stand 1.5-3.5 m from the Kinect. Wave your LEFT hand above your shoulder; "
-          "both hands above your head = cancel. Keys: r radar, t trajectory view, d depth view, s snapshot, q quit.")
+          "both hands above your head = cancel; touch your nose = screenshot. Keys: r radar, t trajectory view, d depth view, s snapshot, q quit.")
     with mp.tasks.vision.PoseLandmarker.create_from_options(opts) as landmarker:
         try:
             while True:
@@ -563,6 +589,18 @@ def main():
                 if show_side:
                     panels.append(draw_side_view(aim, people))
                 img = np.hstack(panels)
+                requesters = [p for p in people if p.snap_request]
+                if requesters:
+                    CAPTURES.mkdir(exist_ok=True)
+                    stamp = time.strftime("%Y%m%d_%H%M%S")
+                    path = CAPTURES / f"ui_{stamp}_P{requesters[0].id}_nose.png"
+                    cv2.imwrite(str(path), img)          # saved without the "saved" message
+                    print("Nose touch: saved", path)
+                    snap_msg, snap_until = f"SNAPSHOT SAVED ({path.name})", now + 1.5
+                    for p in requesters:
+                        p.snap_request = False
+                if now < snap_until:
+                    text(img, snap_msg, (10, h - 140 if h > 200 else 80), 0.7, (255, 255, 0), 2)
                 cv2.imshow(WINDOW, img)
                 frames += 1
                 if time.time() - t0 >= 1.0:

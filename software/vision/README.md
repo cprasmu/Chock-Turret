@@ -23,6 +23,7 @@ Stand ~1.5–3.5 m from the Kinect, facing it.
 | Hold **both** hands above your head | **P1 CANCEL** |
 | Walk around | The **top-down radar** panel (right) shows each person's position, angle from the Kinect's centre line (+ = right, as seen from the Kinect) and distance, with a 2 s trail |
 
+| Touch your **nose** with a fingertip and hold ~½ s | Screenshot of the whole window saved to `captures/ui_<time>_P1_nose.png` ("SNAPSHOT SAVED" flashes; 3 s cooldown) |
 | Wave, or just stand there | **Aiming**: the target is whoever waved in the last 5 s, otherwise the nearest person. The radar shows the turret (white triangle) and its aim line with the **pan** angle; the **side view** (right) shows the predicted arc into the mouth with **tilt**, **launch speed**, flight time and arrival angle. Green = good shot, orange = marginal, "NO SHOT" = out of limits |
 
 Keys: `r` toggle radar, `t` toggle side view, `d` toggle depth inset, `s` snapshot to `captures/`, `q` quit.
