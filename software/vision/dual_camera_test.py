@@ -71,20 +71,30 @@ def avf_cameras():
     return [(str(d.localizedName()), str(d.uniqueID())) for d in devs]
 
 
-def open_webcam(index, frames=30):
-    """Open a camera index; return it only if it delivers a non-black picture."""
+def open_webcam(index, wait_s=4.0):
+    """Open a camera index; return (cap, brightness) if it delivers frames within wait_s.
+
+    Webcams often send dark frames for a second or two while auto-exposure settles,
+    so we accept any camera that is delivering frames, preferring a bright one.
+    """
     backend = cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_ANY
     cap = cv2.VideoCapture(index, backend)
     if not cap.isOpened():
-        return None
+        return None, None
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, WEBCAM_W)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, WEBCAM_H)
-    for _ in range(frames):  # webcams often send a few black frames while starting up
+    t0, got, best = time.time(), 0, 0.0
+    while time.time() - t0 < wait_s:
         ok, frame = cap.read()
-        if ok and frame is not None and frame.size and frame.mean() > 2:
-            return cap
-    cap.release()
-    return None
+        if ok and frame is not None and frame.size:
+            got += 1
+            best = max(best, float(frame.mean()))
+            if best > 10 and got >= 3:   # clearly a live picture: stop waiting
+                break
+    if got == 0:
+        cap.release()
+        return None, None
+    return cap, best
 
 
 def candidate_indices(pattern):
@@ -116,11 +126,14 @@ def find_webcam(pattern, first=None, skip=()):
             continue
         print(f"  trying camera index {i} ...", flush=True)
         t0 = time.time()
-        cap = open_webcam(i)
-        print(f"    index {i}: {'picture OK' if cap is not None else 'no picture'} ({time.time() - t0:.1f} s)", flush=True)
-        if cap is not None:
-            name = cams[i][0] if cams and i < len(cams) else "camera"
-            return i, cap, name
+        cap, brightness = open_webcam(i)
+        if cap is None:
+            print(f"    index {i}: no frames ({time.time() - t0:.1f} s)", flush=True)
+            continue
+        note = "" if brightness > 10 else "  (very dark: lens covered or still adjusting?)"
+        print(f"    index {i}: frames OK, brightness {brightness:.0f}{note} ({time.time() - t0:.1f} s)", flush=True)
+        name = cams[i][0] if cams and i < len(cams) else "camera"
+        return i, cap, name
     return None, None, None
 
 
