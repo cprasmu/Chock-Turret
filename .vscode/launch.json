@@ -10,6 +10,16 @@
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "justMyCode": true
+        },
+        {
+            "name": "Vision: pose test (wave / cancel / mouth)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/vision/pose_test.py",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
         }
     ]
 }
