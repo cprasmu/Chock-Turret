@@ -30,6 +30,16 @@
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "justMyCode": true
+        },
+        {
+            "name": "Kinect: USB reset (if it's stuck)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/kinect/kinect_reset.py",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
         }
     ]
 }

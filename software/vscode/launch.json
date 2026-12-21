@@ -2,6 +2,30 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Web UI: server (Kinect)",
+            "args": [],
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/server/server.py",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Web UI: server (simulation)",
+            "args": [
+                "--sim"
+            ],
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/server/server.py",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
             "name": "Kinect: test (colour + depth)",
             "type": "debugpy",
             "request": "launch",

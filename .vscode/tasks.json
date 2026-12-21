@@ -30,6 +30,15 @@
             "problemMatcher": []
         },
         {
+            "label": "Kinect: USB reset (if it's stuck)",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/python software/kinect/kinect_reset.py",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "Vision: setup (MediaPipe + model, run once)",
             "type": "shell",
             "command": "bash software/vision/setup_vision.sh",
