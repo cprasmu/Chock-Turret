@@ -1,0 +1,15 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Kinect: test (colour + depth)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/kinect/kinect_test.py",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        }
+    ]
+}
