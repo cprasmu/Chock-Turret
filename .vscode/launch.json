@@ -20,6 +20,16 @@
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "justMyCode": true
+        },
+        {
+            "name": "Cameras: Kinect + C930 side by side",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/vision/dual_camera_test.py",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
         }
     ]
 }
