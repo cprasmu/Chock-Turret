@@ -6,7 +6,7 @@ Standing instructions from Peter for any work in this repo.
 
 **Anything we might want to run gets an entry in the VS Code Run and Debug list**: scripts, tests, tools, setup scripts and servers (one entry per useful mode, e.g. `--sim`).
 
-- Edit the templates in `software/vscode/` (`launch.json`, plus `tasks.json` where useful), not `.vscode/` directly (Claude's remote tools can't write there). Peter copies them in with `cp software/vscode/*.json .vscode/`, so remind him to do that whenever they change.
+- **Edit `.vscode/launch.json` (and `.vscode/tasks.json` where useful) directly**, because that's what VS Code uses. Then copy them to `software/vscode/` so the backup copies match (`cp .vscode/launch.json .vscode/tasks.json software/vscode/`). If writing to `.vscode/` is ever refused, edit `software/vscode/` and ask Peter to run `cp software/vscode/*.json .vscode/`.
 - Python scripts: `"type": "debugpy"`, `"python": "${workspaceFolder}/.venv/bin/python"`, `"cwd": "${workspaceFolder}"`, `"console": "integratedTerminal"`.
 - Shell scripts: `"type": "node-terminal"` with `"command"` (VS Code's built-in JavaScript debugger runs it in a terminal).
 - Name entries `Area: what it does`, e.g. `Web UI: server (simulation)`.

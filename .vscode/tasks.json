@@ -66,6 +66,33 @@
             },
             "group": "test",
             "problemMatcher": []
+        },
+        {
+            "label": "Web UI: setup (run once)",
+            "type": "shell",
+            "command": "software/server/setup_server.sh",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Web UI: run server (Kinect)",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/python software/server/server.py",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Web UI: run server (simulation)",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/python software/server/server.py --sim",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
         }
     ]
 }

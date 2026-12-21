@@ -2,6 +2,30 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Web UI: server (Kinect)",
+            "args": [],
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/server/server.py",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Web UI: server (simulation)",
+            "args": [
+                "--sim"
+            ],
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/server/server.py",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
             "name": "Kinect: test (colour + depth)",
             "type": "debugpy",
             "request": "launch",
@@ -40,6 +64,49 @@
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "justMyCode": true
+        },
+        {
+            "name": "Cameras: probe (list cameras + test each index)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/vision/camera_probe.py",
+            "args": [],
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Ballistics: solver self-test",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/software/ballistics/ballistics.py",
+            "args": [],
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Setup: Kinect (macOS, run once)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "software/kinect/setup_mac.sh",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Setup: vision (MediaPipe + model, run once)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "software/vision/setup_vision.sh",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Setup: web UI (run once)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "software/server/setup_server.sh",
+            "cwd": "${workspaceFolder}"
         }
     ]
 }
