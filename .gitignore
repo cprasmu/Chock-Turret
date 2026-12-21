@@ -41,3 +41,4 @@ recordings/
 # Kinect / local builds and captures
 software/kinect/third_party/
 captures/
+software/vision/models/
