@@ -33,14 +33,13 @@
 
    The colour view shows the target angle and the angle the Kinect reports from its own accelerometer.
 
-## Automatic USB reset
+## Starting and stopping cleanly
 
-On macOS the Kinect often comes back in a bad state after a program has used it, even after a clean quit. So all the scripts now:
+All the Kinect scripts (and the web UI server) start the Kinect with `start_kinect()`, which **retries the open a few times**. On macOS the first open after another program has used the Kinect sometimes fails with `send_cmd: Bad cmd ...` and a second try works. If it still won't open, the script USB-resets the Kinect, waits for macOS to find it again and tries once more.
 
-- **on quit**: release the Kinect and then **USB-reset** it (the software version of unplugging), so the next start is clean;
-- **on start**: if the Kinect doesn't answer, USB-reset it, wait ~3 s and try again.
+On quit they just release the Kinect. (A USB reset on every quit was tried, but it seemed to leave the Kinect in a worse state, so it's off.)
 
-You can also reset it by hand: `.venv/bin/python software/kinect/kinect_reset.py`
+To reset it by hand, use **Kinect: USB reset (if it's stuck)** in VS Code, or `.venv/bin/python software/kinect/kinect_reset.py`.
 
 ## If the Kinect stops working ("send_cmd: ... control transfer failed")
 

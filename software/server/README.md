@@ -20,7 +20,7 @@ software/server/setup_server.sh
 
 Then open **http://localhost:8000**. The terminal also prints an address such as `http://192.168.1.20:8000` for other devices on the network. The first time, macOS may ask whether Python can accept incoming network connections: allow it if you want phone access. Add `--host 127.0.0.1` to keep it to this Mac only.
 
-**Stopping:** click **SHUT DOWN** in the Settings panel, or press Ctrl+C in the terminal. Both release the Kinect and USB-reset it so it starts cleanly next time. VS Code's red stop button may kill the server without that cleanup. If it does, the next start resets the Kinect automatically.
+**Stopping:** click **SHUT DOWN** in the Settings panel, or press Ctrl+C in the terminal. Both release the Kinect cleanly. VS Code's red stop button may kill the server without that cleanup. If the Kinect then won't open, the next start retries it a few times (and USB-resets it as a last resort). If the page says the Kinect is stuck, unplug its 12 V power and USB for ~30 s.
 
 **Simulation** (`--sim`) replaces the Kinect with two made-up people on a 24-second loop. P1 waves at 3 s, which leads to a countdown and a shot. P1 waves again at 13 s and puts both hands up, which cancels it. P2 walks slowly left and right. It's handy for trying the UI without the Kinect plugged in.
 

@@ -46,7 +46,7 @@ CAPTURES = REPO / "captures"
 LOGS = REPO / "logs"
 JPEG_QUALITY = 80
 KEEP_LM = (0, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 23, 24)    # landmarks the UI draws
-START_TIMEOUT_S = 25          # start_kinect may USB-reset and retry, which takes ~10 s when it works
+START_TIMEOUT_S = 50          # start_kinect retries, then may USB-reset and wait for macOS: up to ~40 s
 FRAME_TIMEOUT_S = 4           # no frame for this long while running = the Kinect has stopped
 STUCK_MSG = ("The Kinect isn't responding (it's stuck). Click SHUT DOWN, unplug the Kinect's 12 V power "
              "AND its USB for ~30 s, plug them back in, then start the server again.")

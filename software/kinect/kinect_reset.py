@@ -2,9 +2,9 @@
 """ChocTurret: reset the Kinect V1's USB connection (the software version of unplugging it).
 
 On macOS the Kinect can come back in a bad state after a program has used it, and the next
-start fails with "send_cmd: ... control transfer failed". A USB reset makes macOS drop and
-re-detect the Kinect's camera, motor and audio parts, which usually clears that without
-pulling cables.
+start fails with "send_cmd: ... failed". start_kinect() retries the open a few times and only then
+USB-resets it (macOS drops and re-detects the camera, motor and audio parts). If it's still stuck,
+unplug its 12 V power and USB for ~30 s.
 
 Run on its own:      .venv/bin/python software/kinect/kinect_reset.py
 Or from a script:    from kinect_reset import reset_kinect, start_kinect
@@ -108,23 +108,71 @@ def reset_kinect(verbose=True):
     return reset
 
 
-def start_kinect(freenect, settle_s=3.0):
-    """Get the Kinect streaming; if it doesn't answer, USB-reset it once and try again.
-
-    Returns True when colour frames are arriving.
-    """
-    if freenect.sync_get_video() is not None:
+def kinect_present():
+    """True if macOS currently lists the Kinect's camera on USB."""
+    lib = _load_libusb()
+    if lib is None:
+        return True          # can't tell; assume yes
+    lib.libusb_init.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    lib.libusb_get_device_list.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))]
+    lib.libusb_get_device_list.restype = ctypes.c_ssize_t
+    lib.libusb_get_device_descriptor.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DeviceDescriptor)]
+    lib.libusb_free_device_list.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_int]
+    lib.libusb_exit.argtypes = [ctypes.c_void_p]
+    ctx = ctypes.c_void_p()
+    if lib.libusb_init(ctypes.byref(ctx)) != 0:
         return True
-    print("Kinect not responding: resetting its USB connection and trying again ...")
-    freenect.sync_stop()
+    devs = ctypes.POINTER(ctypes.c_void_p)()
+    n = lib.libusb_get_device_list(ctx, ctypes.byref(devs))
+    found = False
+    for i in range(max(n, 0)):
+        d = _DeviceDescriptor()
+        if (lib.libusb_get_device_descriptor(devs[i], ctypes.byref(d)) == 0 and d.idVendor == KINECT_VENDOR
+                and "camera" in KINECT_PRODUCTS.get(d.idProduct, "")):
+            found = True
+    if n > 0:
+        lib.libusb_free_device_list(devs, 1)
+    lib.libusb_exit(ctx)
+    return found
+
+
+def _try_open(freenect, attempts, pause_s):
+    for i in range(attempts):
+        if freenect.sync_get_video() is not None:
+            return True
+        freenect.sync_stop()                 # drop the failed session before trying again
+        if i < attempts - 1:
+            print(f"Kinect didn't open (attempt {i + 1} of {attempts}); trying again ...", flush=True)
+            time.sleep(pause_s)
+    return False
+
+
+def start_kinect(freenect, attempts=4, pause_s=1.5):
+    """Get the Kinect streaming. Returns True when colour frames are arriving.
+
+    The first open after another program used the Kinect sometimes fails ("send_cmd: Bad cmd ...")
+    and a plain second try works, so retry a few times first. Only if that fails, USB-reset it and
+    wait until macOS has found it again before the last tries.
+    """
+    if _try_open(freenect, attempts, pause_s):
+        return True
+    print("Kinect still not responding: resetting its USB connection ...", flush=True)
     if not reset_kinect():
         return False
-    time.sleep(settle_s)            # give macOS time to re-detect it
-    return freenect.sync_get_video() is not None
+    t0 = time.time()
+    time.sleep(2.0)
+    while not kinect_present() and time.time() - t0 < 15:
+        time.sleep(0.5)                      # wait for macOS to re-detect it
+    time.sleep(2.0)
+    return _try_open(freenect, 3, 2.0)
 
 
-def release_kinect(freenect, reset=True):
-    """Stop streaming, release the Kinect, then USB-reset it so the next start is clean."""
+def release_kinect(freenect, reset=False):
+    """Stop streaming and release the Kinect.
+
+    (A USB reset on every quit was tried on 21 Dec 2026 and seemed to leave the Kinect in a bad
+    state, so it's off by default. Run this file by hand if the Kinect is stuck.)
+    """
     freenect.sync_stop()
     if reset:
         time.sleep(0.2)
